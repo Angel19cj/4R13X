@@ -32,9 +32,9 @@ func (d *DB) vecmemConfig() (vecmem.Config, bool) {
 	if err != nil || p == nil || strings.TrimSpace(p.BaseURL) == "" {
 		return vecmem.Config{}, false
 	}
-	dim := 1536
+	dim := 0 // 0 = autodetect from the model's first response (vecmem.noteObservedDim)
 	if v, e := strconv.Atoi(strings.TrimSpace(os.Getenv("ARTEX_EMBED_DIM"))); e == nil && v > 0 {
-		dim = v
+		dim = v // explicit override keeps a strict length check
 	}
 	return vecmem.Config{BaseURL: p.BaseURL, APIKey: p.APIKey, Model: model, Dim: dim}, true
 }

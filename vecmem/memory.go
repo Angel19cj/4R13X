@@ -13,8 +13,10 @@
 //   - a cloud endpoint (ARTEX_EMBED_BASE_URL=https://api.openai.com/v1, a key), or
 //   - a local, air-gapped one (ARTEX_EMBED_BASE_URL=http://ollama:11434, no key).
 //
-// The embedding dimension must match the vector(N) column in the schema; set it
-// with ARTEX_EMBED_DIM (default 1536) and keep the schema in step.
+// The embedding dimension is autodetected from the model's first response and
+// logged once, so ARTEX_EMBED_DIM need not be set by hand; set it only to pin a
+// strict length check. Either way the vector(N) column in the schema must match
+// the detected dimension — the startup log names the value to use.
 package vecmem
 
 import (
@@ -29,6 +31,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -37,7 +40,41 @@ type Config struct {
 	BaseURL string // OpenAI-compatible base, with or without a trailing /v1
 	APIKey  string // may be empty (e.g. a local Ollama)
 	Model   string // embedding model id, e.g. text-embedding-3-small or nomic-embed-text
-	Dim     int    // expected embedding length; 0 = don't check
+	Dim     int    // expected embedding length; 0 = autodetect (no strict check)
+}
+
+// observedDim remembers the embedding length each (endpoint, model) actually
+// returned, so the dimension is learned once instead of being configured by
+// hand. Keyed by base URL + model.
+var observedDim sync.Map // map[string]int
+
+func dimKey(cfg Config) string { return cfg.BaseURL + "\x00" + cfg.Model }
+
+// noteObservedDim records the detected dimension the first time it is seen for a
+// model and logs it once, so an operator knows what the vector(N) column must be.
+func noteObservedDim(cfg Config, n int) {
+	if n <= 0 {
+		return
+	}
+	if _, loaded := observedDim.LoadOrStore(dimKey(cfg), n); !loaded {
+		log.Printf("vecmem: detected embedding dimension %d for model %q; the engagement_memory.embedding column must be vector(%d) (set ARTEX_EMBED_DIM=%d to pin a strict check)", n, cfg.Model, n, n)
+	}
+}
+
+// DetectDim returns the embedding length the configured model produces, probing
+// the endpoint once (cached per endpoint+model). It lets callers learn the
+// dimension without ARTEX_EMBED_DIM being set.
+func DetectDim(ctx context.Context, cfg Config) (int, error) {
+	if v, ok := observedDim.Load(dimKey(cfg)); ok {
+		return v.(int), nil
+	}
+	probe := cfg
+	probe.Dim = 0 // never enforce a length while discovering it
+	vec, err := Embed(ctx, probe, "dimension probe")
+	if err != nil {
+		return 0, err
+	}
+	return len(vec), nil
 }
 
 // Memory is one retrieved row.
@@ -66,9 +103,9 @@ func ConfigFromEnv() (Config, bool) {
 	if base == "" || model == "" {
 		return Config{}, false
 	}
-	dim := 1536
+	dim := 0 // 0 = autodetect from the model's first response (see noteObservedDim)
 	if v, err := strconv.Atoi(strings.TrimSpace(os.Getenv("ARTEX_EMBED_DIM"))); err == nil && v > 0 {
-		dim = v
+		dim = v // explicit override keeps a strict length check
 	}
 	return Config{
 		BaseURL: base,
@@ -132,6 +169,9 @@ func Embed(ctx context.Context, cfg Config, text string) ([]float32, error) {
 	vec := out.Data[0].Embedding
 	if cfg.Dim > 0 && len(vec) != cfg.Dim {
 		return nil, fmt.Errorf("vecmem: embedding length %d != configured ARTEX_EMBED_DIM %d (fix the vector(N) column or ARTEX_EMBED_DIM)", len(vec), cfg.Dim)
+	}
+	if cfg.Dim == 0 {
+		noteObservedDim(cfg, len(vec)) // learn and log the dimension once
 	}
 	return vec, nil
 }

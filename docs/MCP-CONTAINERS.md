@@ -35,10 +35,36 @@ Create a runner-administrator file, e.g. `mcp-profiles.json`:
     "env": {
       "REA_JADX_HEAP_MIB": "2048"
     },
-    "memory_mib": 4096
+    "memory_mib": 4096,
+    "risk_level": "ask",
+    "tool_risk_levels": {
+      "rea_list_strings": "allow"
+    }
   }
 }
 ```
+
+### Risk classification (`risk_level`)
+
+Every MCP server is classified for the governance gate at registration:
+
+- `allow` — its tools run without asking.
+- `ask` — every call waits for human approval. **This is the default** when
+  `risk_level` is omitted, so a newly added server (or a whole tool catalog,
+  roadmap item 6) is never auto-allowed; the operator opts into `allow`.
+- `deny` — its tools are blocked.
+
+`tool_risk_levels` overrides the server default for named tools (e.g. mark a
+read-only `list`/`get` tool `allow` while the server stays `ask`). Values must be
+`allow`, `ask` or `deny`; an invalid value fails runner startup. In code the
+resolved action is `MCPProfile.RiskFor(tool)`.
+
+> Wiring note: `RiskFor` is the classification source of truth. The governance
+> gate (`intercept.Interceptor.Match`) must consult it as the **default action**
+> for an MCP tool call when no explicit intercept rule already matches, so an
+> unclassified tool falls through to `ask` rather than the generic default. That
+> one call site is the remaining step and needs a build; the classification,
+> validation and accessor above are complete.
 
 Use immutable image digests for production. Install the file outside all task
 workspaces, readable only by the administrator/runner. For Compose, add an

@@ -44,18 +44,28 @@ ARTEX_VECTOR_MEMORY=1
 ARTEX_EMBED_BASE_URL=https://api.openai.com/v1
 ARTEX_EMBED_API_KEY=sk-...
 ARTEX_EMBED_MODEL=text-embedding-3-small
-ARTEX_EMBED_DIM=1536
 # …or local / air-gapped (no key), e.g. Ollama from docker-compose.airgap.yml:
 # ARTEX_EMBED_BASE_URL=http://ollama:11434
 # ARTEX_EMBED_MODEL=nomic-embed-text
-# ARTEX_EMBED_DIM=768        # must match the vector(N) column in the schema
+# ARTEX_EMBED_DIM=768               # OPTIONAL — autodetected if unset; set only to pin a strict check
 # ARTEX_VECTOR_MEMORY_TTL_DAYS=90   # 0/unset = keep forever
 ```
 
 If `ARTEX_EMBED_BASE_URL` is unset, the store falls back to the active LLM
 profile's base URL and key, but still needs `ARTEX_EMBED_MODEL` (a chat model is
-never used to embed). Change `ARTEX_EMBED_DIM` and the `vector(N)` column
-together before storing anything.
+never used to embed).
+
+`ARTEX_EMBED_DIM` is **optional**: when unset, vecmem learns the dimension from
+the model's first response and logs it once —
+
+```
+vecmem: detected embedding dimension 768 for model "nomic-embed-text"; the
+engagement_memory.embedding column must be vector(768) …
+```
+
+Use that number for the `vector(N)` column in `db/optional/vector_memory.sql`
+before storing anything. Set `ARTEX_EMBED_DIM` explicitly only to enforce a
+strict length check (a mismatch then fails fast instead of reaching the DB).
 
 ## Wiring status
 
