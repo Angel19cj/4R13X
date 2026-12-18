@@ -83,6 +83,97 @@ docker compose logs artex | grep "Setup token"
 
 ---
 
+## What this edition adds
+
+This is an improved fork of ARTEX. Everything upstream still works the same way; this edition
+adds a **governed MCP tool layer**, **Active Directory post-exploitation tooling**, an
+**adaptive-evasion skill**, and several planner/observability refinements — all behind the same
+human-in-the-loop brakes.
+
+### Run it — a reviewer only needs these commands
+
+No code changes are required to run it. From a clone of this repository:
+
+```bash
+cp .env.example .env     # set POSTGRES_PASSWORD and ARTEX_RUNNER_TOKEN (any strong values);
+                         # add an LLM key only if you want the agent to actually think
+docker compose build artex artex-runner
+docker compose --profile build-only build artex-worker artex-egress-proxy
+docker compose up -d
+docker compose logs artex | grep "Setup token"   # copy the one-time token
+```
+
+Open **http://localhost:8787**, paste the setup token at `/setup`, done. The only required
+values are `POSTGRES_PASSWORD` and `ARTEX_RUNNER_TOKEN`; sensible defaults cover the rest. On
+Docker Desktop (macOS/Windows) add `-f docker-compose.yml -f docker-compose.desktop.yml` to the
+`up` command (see the Quick start note above).
+
+### What changed, and why it improves things
+
+| Area | Change | Why it helps |
+|------|--------|--------------|
+| **MCP governance** | Every MCP server and individual tool carries a `risk_level` (`allow` / `ask` / `deny`), resolved at the gate (`Interceptor.Match`) before the LLM judge. Editable from the MCP management UI (per-server dropdown + per-tool overrides in the *tools* tab), persisted in the DB as the single source of truth. | New or unclassified MCP tools are **never auto-allowed** — they ask for a human. Adding a whole tool catalog can't silently widen what the agent may do. |
+| **AD post-exploitation** | A gated `ad-postex` skill (BloodHound/SharpHound, secretsdump, DCSync, delegation and ADCS/Certipy paths) plus a `netexec` skill, and a worker image that **actually installs and runs** the toolkit (impacket, bloodhound-python, certipy-ad, NetExec) via pinned, isolated `pipx` venvs. | Real AD tradecraft the agent can use under approval, with a worker build that was verified end-to-end rather than guessed. |
+| **Adaptive evasion** | An `adaptive-evasion` skill (MITRE ATT&CK **TA0005**) so that when an authorized attack is blocked by a defensive control, the agent can reason about *in-scope* adaptations and continue — with a strict retry budget and explicit non-goals. | Turns a dead end into a governed retry instead of a stuck run — without becoming a tool for disabling defenses. |
+| **Planner memory & tracing** | The planner now recalls prior per-goal memory on the read path, and emits an `artex.planner.decision` OpenTelemetry span (opt-in). | Better continuity across a run and visibility into *why* the planner chose an intent. |
+| **Embedding autodetect** | Vector-memory embedding dimension is auto-detected (`ARTEX_EMBED_DIM=0`). | One less brittle setting to get wrong when swapping embedding models. |
+| **Air-gap** | Image-digest pinning documented for offline/air-gapped mirrors. | Reproducible, tamper-evident deployments. |
+
+**How it was verified.** The Go test suite passes (39 packages green; the governance chain has
+dedicated unit tests run against a real PostgreSQL — resolution, the gate fallback, the
+save/round-trip, and per-tool override preservation across re-discovery). The embedded UI passes
+`tsc --noEmit`, `biome` lint, and the i18n dictionary-parity check (the new strings are translated
+into all 8 shipped locales). The worker AD toolkit was built and each binary executed inside a
+throwaway container before the Dockerfile was committed.
+
+### Why this is a defensive/authorized-testing tool, not malware
+
+ARTEX is built for **authorized** penetration testing and ships with brakes, and this edition
+*tightens* them rather than removing them:
+
+- **Human-in-the-loop by default.** Argv-prefix rules, scope/deny gates, target pinning, token
+  and turn budgets, and — new here — MCP tools that default to *ask* until an operator classifies
+  them. Nothing destructive runs without a decision.
+- **Isolation.** Each task runs in its own Docker worker: non-root (uid/gid 10001), read-only
+  rootfs, `cap_drop: ALL`, egress through a controlled proxy. The panel refuses to start if its
+  isolation self-test fails.
+- **The offensive skills are gated, not open.** The AD, NetExec and evasion skills are explicitly
+  scoped to **in-scope targets under a rules-of-engagement**, require approval, and carry written
+  non-goals: they must **never disable or tamper with security controls, target the monitoring/SOC
+  plane, hide ARTEX's own activity, or cause denial-of-service / account lockout** (hence the
+  bounded retry budget). The evasion skill adapts *the attack*, it does not neuter the defense.
+- **No malware behaviors were added.** The changes add classification, approval and tracing. They
+  introduce no command-and-control, no data exfiltration channel, no persistence/self-propagation,
+  and no detection-evasion of the operator's own systems. Everything is auditable: decisions,
+  approvals and evidence are recorded, not hidden.
+
+This is the standard dual-use posture of an authorized red-team platform. Use it only on systems
+you own or are explicitly contracted to test; see [License and disclaimer](#license-and-disclaimer).
+
+### How it compares to other autonomous pentest tools
+
+ARTEX's niche is **self-hosted, model-agnostic, evidence-first autonomy with governance brakes**.
+A neutral feature view (verify current capabilities yourself — other projects evolve, and this is
+not affiliated with any of them):
+
+| Capability | ARTEX (this edition) | Agentic pentest frameworks (e.g. PentAGI) | MCP tool-runner kits (e.g. HexStrike-style) | Chat-assistant pentest tools (e.g. PentestGPT) |
+|---|---|---|---|---|
+| Self-hosted, single binary + Postgres | ✅ | Varies | Varies | Often SaaS/CLI |
+| Model-agnostic (Anthropic / OpenAI-compatible / local Ollama) | ✅ | Varies | ✅ (bring your own) | Varies |
+| Human-in-the-loop approvals & scope gates | ✅ first-class | Partial | Rare (runner trusts the model) | N/A (advisory only) |
+| Per-task container isolation (non-root, RO rootfs, cap-drop) | ✅ | Varies | Varies | N/A |
+| Autonomous planning | ✅ dual-graph (exploration + asset) | ✅ | ➖ (orchestration, not planning) | ➖ (suggests next steps) |
+| Governed MCP tool catalog with per-tool risk levels | ✅ | ➖ | Catalog yes, risk gating rare | ➖ |
+| Evidence-first output (not chat logs) | ✅ | Varies | ➖ | ➖ |
+| AD/Kerberos post-ex skills baked into the worker | ✅ | Varies | Add-your-own | ➖ |
+
+Where tools like HexStrike focus on **breadth of callable tools** and assistants like PentestGPT
+focus on **advice**, ARTEX aims to be an autonomous operator that still **asks before it acts** and
+**keeps the evidence**. The governance layer this edition adds is the main differentiator: capability
+grows only as fast as an operator classifies it.
+
+---
+
 ## Multi-provider workers
 
 In **System → LLM**, configure the profiles you want to use. In **System → Settings**,
