@@ -12,9 +12,19 @@ import (
 
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/telemetry"
 	acperm "github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 )
+
+// intentPriorityOrDefault mirrors addOneIntent's rule (0 → the default 5) so the
+// planner-decision span records the priority the stored node actually got.
+func intentPriorityOrDefault(p int) int {
+	if p == 0 {
+		return 5
+	}
+	return p
+}
 
 // compactIntents distills intents to {id, summary, state, asset_ids, parents,
 // yields} so the planner sees both the direction and its LINEAGE — parents (the
@@ -1570,7 +1580,7 @@ func (t *ToolSet) addIntent() actool.CoreTool {
 			"consumes":       map[string]any{"type": "array", "description": "capabilities this intent depends on (capability ids or {verb,object} objects)", "items": map[string]any{}},
 			"wait_for_lease": map[string]any{"type": "boolean", "description": "set true when queuing a mutating intent intentionally onto a host with an active mutation lease so the worker calls wait_for_lease first"},
 		}),
-		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
 			var a struct {
 				Intents    []intentItem `json:"intents"`
 				intentItem              // single mode: top-level summary/asset_ids/parent_ids/priority
@@ -1593,6 +1603,11 @@ func (t *ToolSet) addIntent() actool.CoreTool {
 				}
 				ids[i] = id
 				createdAny = true
+				// Observability (opt-in, off by default): one artex.planner.decision
+				// span per intent, linked to the graph node just created. No-op unless
+				// OTLP export is configured; the rationale is attached only under the
+				// GenAI content-capture opt-in. See telemetry/planner.go.
+				telemetry.PlannerDecision(ctx, t.taskID, t.ts.ID(), id, intentPriorityOrDefault(it.Priority), it.Summary)
 			}
 
 			// A human drops an intent directly via the main agent → if the task is done

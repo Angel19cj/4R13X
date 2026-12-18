@@ -216,6 +216,14 @@ func (d *DB) Exploration(id int64) *ExplorationStore { return &ExplorationStore{
 
 func (s *ExplorationStore) ID() int64 { return s.expID }
 
+// RecallForGoal returns a context block of the nearest prior-engagement memories
+// to goal, scoped to this exploration's tenant. It is "" when vector memory is
+// off or unconfigured (the default), the goal is empty, or nothing matches, so
+// the planner can splice the result unconditionally. See db/vecmem_hook.go.
+func (s *ExplorationStore) RecallForGoal(ctx context.Context, goal string, k int) string {
+	return s.db.RecallForGoal(ctx, s.expID, goal, k)
+}
+
 // Root returns the exploration's description and goal.
 func (s *ExplorationStore) Root() (description, goal string, err error) {
 	var d sql.NullString

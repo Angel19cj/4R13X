@@ -25,6 +25,12 @@ const (
 	AttrTaskID     = "artex.task.id"
 	AttrLLMProfile = "artex.llm.profile"
 
+	// Planner-decision span attributes (artex.* namespace; see planner.go).
+	AttrExplorationID  = "artex.exploration.id"
+	AttrIntentNodeID   = "artex.intent.node_id"
+	AttrIntentPriority = "artex.intent.priority"
+	AttrIntentSummary  = "artex.intent.summary"
+
 	// OperationChat is gen_ai.operation.name for a chat completion.
 	OperationChat = "chat"
 )

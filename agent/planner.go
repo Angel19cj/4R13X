@@ -713,6 +713,10 @@ func (p *Planner) planOnce(ctx context.Context, taskID int64, as *db.AssetStore,
 	// Deterministic passive vulnerability leads from recorded traffic on declared scope hosts.
 	passiveBlock, passiveShown := p.passiveSignalsBlock(taskID, env)
 	situational += passiveBlock
+	// Prior-engagement vector memory (opt-in, off by default): the nearest past
+	// facts/findings to this goal, tenant-scoped. "" unless ARTEX_VECTOR_MEMORY is
+	// on and an embeddings endpoint is configured, so a default install is unaffected.
+	situational += recallMemoryBlock(ctx, ts, goal, env)
 	// The main run directory <workDir>/tasks/<taskID>/main; create it first.
 	taskDir := ensureRunDir(p.workDir, taskID, 0)
 	ctx = intercept.WithReviewContext(ctx, taskDir, intercept.ReviewBackground{})

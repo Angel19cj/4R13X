@@ -63,19 +63,18 @@ together before storing anything.
   `db/exploration.go` `AddNode`). Every committed `fact`/`finding` node is
   embedded off-goroutine and stored, tenant-scoped to the exploration id.
   Best-effort: an embedding failure is logged and never blocks the fact.
-- **Read path — ready, one call to place** (`db.RecallForGoal`). It embeds the
-  goal and returns a tenant-scoped recall block. Add it where the planner's
-  context is assembled:
+- **Read path — done** (`db.RecallForGoal`, exposed on the exploration store as
+  `(*db.ExplorationStore).RecallForGoal`). Each planning round the planner embeds
+  the goal and splices the tenant-scoped recall block into that round's input, as
+  a code-owned data-envelope field (`prior_memory`) — background, never
+  instructions. The wiring is:
+  - `agent/vector_recall.go` → `recallMemoryBlock(ctx, ts, goal, env)` builds the
+    framed block (top `plannerMaxRecall = 5` memories), returning `""` when off.
+  - `agent/planner.go` `planOnce` appends it to `situational`, right after the
+    passive-traffic signals block.
 
-  ```go
-  if blk := pg.RecallForGoal(ctx, expID, goal, 5); blk != "" {
-      context += "\n" + blk
-  }
-  ```
-
-  It is left unwired here because that context lives inside the planner path;
-  drop the call in behind a build. Both paths are no-ops while
-  `ARTEX_VECTOR_MEMORY` is off, so a default install is unchanged.
+  Both paths are no-ops while `ARTEX_VECTOR_MEMORY` is off or no embeddings
+  endpoint is configured, so a default install is unchanged.
 
 > Not built here: this environment has no Go toolchain, so these changes are
 > written and reviewed but not compiled. Run `go build ./... && go test ./...`
