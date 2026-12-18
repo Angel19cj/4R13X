@@ -52,3 +52,48 @@ func TestMCPRiskForTool(t *testing.T) {
 		}
 	}
 }
+
+// TestSaveMCPRiskLevelRoundTrip checks the write path the management API uses:
+// SaveMCP persists risk_level, ListMCP reads it back, the gate resolver reflects
+// it, and clearing it to "" stores NULL (resolver falls back to "ask").
+func TestSaveMCPRiskLevelRoundTrip(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		t.Fatalf("open test database: %v", err)
+	}
+	t.Cleanup(func() { d.Close() })
+
+	id, err := d.SaveMCP(&MCPServer{Name: "artex_save_allow", Transport: "stdio", Command: "/bin/true", Enabled: true, RiskLevel: "allow"})
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	t.Cleanup(func() { _ = d.DeleteMCP(id) })
+
+	servers, err := d.ListMCP()
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	got, found := "", false
+	for _, s := range servers {
+		if s.ID == id {
+			got, found = s.RiskLevel, true
+		}
+	}
+	if !found {
+		t.Fatal("saved server not returned by ListMCP")
+	}
+	if got != "allow" {
+		t.Errorf("ListMCP RiskLevel = %q, want allow", got)
+	}
+	if a, ok := d.MCPRiskForTool("mcp__artex_save_allow__x"); !ok || a != "allow" {
+		t.Errorf("MCPRiskForTool after save = (%q, %v), want (allow, true)", a, ok)
+	}
+
+	// Clearing to "" must store NULL, so the resolver falls back to the safe ask.
+	if _, err := d.SaveMCP(&MCPServer{ID: id, Name: "artex_save_allow", Transport: "stdio", Command: "/bin/true", Enabled: true, RiskLevel: ""}); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if a, ok := d.MCPRiskForTool("mcp__artex_save_allow__x"); !ok || a != "ask" {
+		t.Errorf("MCPRiskForTool after clear = (%q, %v), want (ask, true)", a, ok)
+	}
+}

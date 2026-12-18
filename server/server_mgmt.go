@@ -1073,6 +1073,12 @@ func (s *Server) pgSaveMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	isNew := m.ID == 0
+	switch m.RiskLevel {
+	case "", "allow", "ask", "deny":
+	default:
+		writeErr(w, 400, "risk_level must be allow, ask or deny")
+		return
+	}
 	if err := unmaskMCPEnv(pg, &m); err != nil {
 		writeErr(w, 400, err.Error())
 		return
