@@ -105,23 +105,39 @@ RUN set -eux; \
     frida --version; \
     frida-ps --version
 
-# Impacket: the Active Directory / Kerberos toolkit used by the ad-kerberos
-# skill (impacket-GetUserSPNs for Kerberoasting, impacket-GetNPUsers for AS-REP
-# roasting, secretsdump/psexec/wmiexec for gated credentialed work). Pinned to
-# an exact version. NOTE: unlike the frida closure above this install is not
-# --require-hashes; impacket's full dependency tree has no maintained hash lock
-# here. To bring it up to the repo standard, generate requirements-ad.lock with
-# `pip-compile --generate-hashes` and switch this block to --require-hashes.
+# Active Directory toolkit used by the AD skills, all pinned to exact versions:
+#   - impacket      — ad-kerberos (GetUserSPNs / GetNPUsers) AND ad-postex
+#                     (secretsdump/DCSync, getST for delegation, addcomputer for
+#                     RBCD, psexec/wmiexec for gated credentialed execution).
+#   - bloodhound    — ad-postex attack-path mapping (`bloodhound-python` ingestor).
+#   - certipy-ad    — ad-postex AD CS enumeration and ESC1-8 abuse (`certipy`).
+#   - netexec       — the netexec skill: SMB/LDAP/WinRM enum and gated spraying (`nxc`).
+# NOTE: unlike the frida closure above this install is not --require-hashes; this
+# dependency tree has no maintained hash lock here. To bring it up to the repo
+# standard, generate requirements-ad.lock with `pip-compile --generate-hashes`
+# and switch this block to --require-hashes. If a pin below 404s on PyPI, bump it
+# to an available release (these tools ship frequent point releases).
 ARG IMPACKET_VERSION=0.12.0
+ARG BLOODHOUND_PYTHON_VERSION=1.7.2
+ARG CERTIPY_VERSION=4.8.2
+ARG NETEXEC_VERSION=1.3.0
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends python3-pip python3-setuptools python3-wheel; \
-    pip3 install --no-cache-dir --break-system-packages "impacket==${IMPACKET_VERSION}"; \
+    pip3 install --no-cache-dir --break-system-packages \
+      "impacket==${IMPACKET_VERSION}" \
+      "bloodhound==${BLOODHOUND_PYTHON_VERSION}" \
+      "certipy-ad==${CERTIPY_VERSION}" \
+      "netexec==${NETEXEC_VERSION}"; \
     apt-get purge -y --auto-remove python3-pip python3-setuptools python3-wheel; \
     rm -rf /var/lib/apt/lists/*; \
     find / -xdev -perm /6000 -type f -exec chmod a-s {} +; \
     command -v impacket-GetUserSPNs >/dev/null; \
-    command -v impacket-GetNPUsers >/dev/null
+    command -v impacket-GetNPUsers >/dev/null; \
+    command -v impacket-secretsdump >/dev/null; \
+    command -v bloodhound-python >/dev/null; \
+    command -v certipy >/dev/null; \
+    command -v nxc >/dev/null
 
 # artex-runner sets PYTHONPYCACHEPREFIX to this directory so Python never reads
 # a __pycache__ shipped inside /workspace. Prebuilding the system modules here
