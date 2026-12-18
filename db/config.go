@@ -935,9 +935,9 @@ const mcpToolNamePrefix = "mcp__"
 // not an MCP tool name, so a caller leaves non-MCP decisions untouched. For any
 // MCP tool name ok is true and the action defaults to "ask" — even when the
 // server is unknown or the lookup fails — so an unclassified MCP tool is never
-// auto-allowed. This mirrors sandbox.MCPProfile.RiskFor, but reads the
-// server-side registry the intercept gate can see (the runner profile file may
-// live in another process).
+// auto-allowed. Classification lives only here (the DB), the single source of
+// truth the server-side intercept gate can read; the runner profile file governs
+// execution only and may live in another process.
 func (d *DB) MCPRiskForTool(name string) (action string, ok bool) {
 	rest, isMCP := strings.CutPrefix(name, mcpToolNamePrefix)
 	if !isMCP {

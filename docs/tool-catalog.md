@@ -19,35 +19,49 @@ batches rather than as one giant drop.
 1. Pick **five** related tools (one phase: recon, or web fuzzing, or exploitation).
 2. For each, build/pin an admin image that exposes it over stdio MCP (derive from the base MCP
    image; executables live in the image, no extra `VOLUME`s).
-3. Add the five to `mcp-profiles.json`, each with a considered `risk_level`:
+3. Register the five (runner `mcp-profiles.json` for execution + the management page so agents
+   can see them), then set each one's `risk_level` in the DB (see
+   [MCP-CONTAINERS.md](MCP-CONTAINERS.md) — classification lives in `mcp_servers.risk_level`,
+   not the runner file):
    - **`allow`** — read-only, non-mutating, low-noise (passive recon, fingerprinting).
-   - **`ask`** — active scanning or anything that sends attack traffic (the default).
-   - **`deny`** — kept installed but off until a specific engagement turns it on.
+   - **`ask`** — active scanning or anything that sends attack traffic (the default when unset).
+   - **`deny`** — kept registered but off until a specific engagement turns it on.
 4. Review the batch, enable it for the intended agents, run one task to confirm discovery, then
    move to the next five. Keep batches small so each risk classification is actually considered.
 
 ## Example first batch (web recon / fuzzing)
 
+Runner execution profiles (`mcp-profiles.json`) — no risk here, that is DB state:
+
 ```json
 {
-  "httpx":  { "image": "artex-mcp-httpx:local",  "command": "/usr/local/bin/httpx-mcp",  "memory_mib": 512,  "risk_level": "allow" },
-  "katana": { "image": "artex-mcp-katana:local", "command": "/usr/local/bin/katana-mcp", "memory_mib": 1024, "risk_level": "allow" },
-  "nuclei": { "image": "artex-mcp-nuclei:local", "command": "/usr/local/bin/nuclei-mcp", "memory_mib": 2048, "risk_level": "ask",
-              "tool_risk_levels": { "nuclei_info_templates": "allow" } },
-  "ffuf":   { "image": "artex-mcp-ffuf:local",   "command": "/usr/local/bin/ffuf-mcp",   "memory_mib": 1024, "risk_level": "ask" },
-  "sqlmap": { "image": "artex-mcp-sqlmap:local", "command": "/usr/local/bin/sqlmap-mcp", "memory_mib": 2048, "risk_level": "ask" }
+  "httpx":  { "image": "artex-mcp-httpx:local",  "command": "/usr/local/bin/httpx-mcp",  "memory_mib": 512 },
+  "katana": { "image": "artex-mcp-katana:local", "command": "/usr/local/bin/katana-mcp", "memory_mib": 1024 },
+  "nuclei": { "image": "artex-mcp-nuclei:local", "command": "/usr/local/bin/nuclei-mcp", "memory_mib": 2048 },
+  "ffuf":   { "image": "artex-mcp-ffuf:local",   "command": "/usr/local/bin/ffuf-mcp",   "memory_mib": 1024 },
+  "sqlmap": { "image": "artex-mcp-sqlmap:local", "command": "/usr/local/bin/sqlmap-mcp", "memory_mib": 2048 }
 }
 ```
 
+Classification (in the DB; until the management page exposes an editor, set it directly):
+
+```sql
+UPDATE mcp_servers SET risk_level='allow' WHERE name IN ('httpx','katana');
+UPDATE mcp_servers SET risk_level='ask'   WHERE name IN ('nuclei','ffuf','sqlmap');
+-- optional per-tool override: a read-only nuclei sub-tool may run without asking
+UPDATE mcp_tools_cache SET risk_level='allow'
+ WHERE tool_name='nuclei_info_templates'
+   AND server_id=(SELECT id FROM mcp_servers WHERE name='nuclei');
+```
+
 Rationale: `httpx`/`katana` are read-only recon → `allow`. `nuclei`/`ffuf` send active probes →
-`ask`, with a read-only `nuclei` sub-tool allowed. `sqlmap` is injection-heavy → `ask` (set
-`deny` outside engagements that authorize automated SQLi). Images are the operator's to build
-and pin; the names above are placeholders.
+`ask`. `sqlmap` is injection-heavy → `ask` (set `deny` outside engagements that authorize
+automated SQLi). Images are the operator's to build and pin; the names above are placeholders.
 
 ## Relationship to the baked-in AD tooling
 
 The AD skills (`ad-kerberos`, `ad-postex`, `netexec`) ship **in the worker image**, not as MCP
 servers, because they are tightly coupled (shared Kerberos/credential state, proxychains
 routing) and already governed by their SKILL.md gates plus `intercept`/`guard`. The MCP catalog
-is for **independent, swappable** tools where per-server `risk_level` is the right unit of
-control. Both routes end at the same approval layer.
+is for **independent, swappable** tools where per-server `risk_level` (in the DB) is the right
+unit of control. Both routes end at the same approval layer.

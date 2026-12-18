@@ -35,42 +35,40 @@ Create a runner-administrator file, e.g. `mcp-profiles.json`:
     "env": {
       "REA_JADX_HEAP_MIB": "2048"
     },
-    "memory_mib": 4096,
-    "risk_level": "ask",
-    "tool_risk_levels": {
-      "rea_list_strings": "allow"
-    }
+    "memory_mib": 4096
   }
 }
 ```
 
+The runner file governs **execution only** (image/command/env/memory). A server's
+**governance classification is set separately**, in the DB — see below.
+
 ### Risk classification (`risk_level`)
 
-Every MCP server is classified for the governance gate at registration:
+Every MCP server has a governance classification the intercept gate applies when
+no explicit intercept rule matches one of its tool calls:
 
 - `allow` — its tools run without asking.
-- `ask` — every call waits for human approval. **This is the default** when
-  `risk_level` is omitted, so a newly added server (or a whole tool catalog,
+- `ask` — every call waits for human approval. **This is the default** when the
+  classification is unset, so a newly added server (or a whole tool catalog,
   roadmap item 6) is never auto-allowed; the operator opts into `allow`.
 - `deny` — its tools are blocked.
 
-`tool_risk_levels` overrides the server default for named tools (e.g. mark a
-read-only `list`/`get` tool `allow` while the server stays `ask`). Values must be
-`allow`, `ask` or `deny`; an invalid value fails runner startup. In the runner
-profile the resolved action is `MCPProfile.RiskFor(tool)`.
+It lives in the **DB** (the single source of truth): `mcp_servers.risk_level`
+per server, and `mcp_tools_cache.risk_level` as a per-tool override (e.g. mark a
+read-only `list`/`get` tool `allow` while the server stays `ask`). Both are
+`allow|ask|deny`; `NULL` means inherit → the per-tool override falls back to the
+server, then to `ask`. It is **not** in the runner profile above: the gate runs
+server-side and the runner is a separate process, so keeping risk in the DB /
+management page avoids two sources of truth.
 
-**How the gate uses it (wired).** The intercept gate runs server-side, so it
-reads the classification from the server-side registry, not the runner file:
-the `mcp_servers.risk_level` column (per-server) and `mcp_tools_cache.risk_level`
-(per-tool override), both `allow|ask|deny`, `NULL` = inherit → `ask`. When no
-explicit intercept rule matches an MCP tool call, `intercept.Interceptor.Match`
-calls `db.MCPRiskForTool("mcp__<server>__<tool>")` and returns that action —
-*before* the LLM-judge/allow fallback — so an unclassified MCP tool defaults to
-`ask` instead of being auto-allowed. An explicit intercept rule still wins over
-the classification. `MCPRiskForTool` mirrors `MCPProfile.RiskFor`'s precedence
-(per-tool override → server → `ask`); the runner file and the DB are the two
-registration surfaces, and operators should keep a server's classification in
-step across both.
+**How the gate uses it (wired).** When no explicit intercept rule matches an MCP
+tool call, `intercept.Interceptor.Match` calls
+`db.MCPRiskForTool("mcp__<server>__<tool>")` and returns that action — *before*
+the LLM-judge/allow fallback — so an unclassified MCP tool defaults to `ask`
+instead of being auto-allowed. An explicit intercept rule still wins over the
+classification. Until the management page exposes an editor, set it directly,
+e.g. `UPDATE mcp_servers SET risk_level='allow' WHERE name='rea';`.
 
 Use immutable image digests for production. Install the file outside all task
 workspaces, readable only by the administrator/runner. For Compose, add an
