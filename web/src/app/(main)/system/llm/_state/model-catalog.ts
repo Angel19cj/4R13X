@@ -105,6 +105,70 @@ export const MODEL_CATALOG: readonly ModelPreset[] = [
     contextK: 1000,
     suggestedBaseUrl: "https://api.minimax.io/v1",
   },
+  // Additional OpenAI-compatible gateways. Each is just a one-click base-URL
+  // hint for a flagship model that gateway serves; any other model id works by
+  // typing the base URL yourself. These broaden provider coverage without new
+  // code — the "compatible" format already speaks to all of them.
+  {
+    name: "Llama 3.3 70B (Groq)",
+    id: "llama-3.3-70b-versatile",
+    format: "compatible",
+    contextK: 128,
+    suggestedBaseUrl: "https://api.groq.com/openai/v1",
+  },
+  {
+    name: "Llama 3.3 70B (Cerebras)",
+    id: "llama-3.3-70b",
+    format: "compatible",
+    contextK: 128,
+    suggestedBaseUrl: "https://api.cerebras.ai/v1",
+  },
+  {
+    name: "Llama 3.3 70B Turbo (Together)",
+    id: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    format: "compatible",
+    contextK: 128,
+    suggestedBaseUrl: "https://api.together.xyz/v1",
+  },
+  {
+    name: "OpenRouter Auto",
+    id: "openrouter/auto",
+    format: "compatible",
+    contextK: 256,
+    suggestedBaseUrl: "https://openrouter.ai/api/v1",
+  },
+  {
+    name: "Llama 3.3 70B (Fireworks)",
+    id: "accounts/fireworks/models/llama-v3p3-70b-instruct",
+    format: "compatible",
+    contextK: 128,
+    suggestedBaseUrl: "https://api.fireworks.ai/inference/v1",
+  },
+  {
+    name: "Sonar Pro (Perplexity)",
+    id: "sonar-pro",
+    format: "compatible",
+    contextK: 200,
+    suggestedBaseUrl: "https://api.perplexity.ai",
+  },
+  {
+    name: "Qwen3 235B (Nebius)",
+    id: "Qwen/Qwen3-235B-A22B",
+    format: "compatible",
+    contextK: 256,
+    suggestedBaseUrl: "https://api.studio.nebius.com/v1",
+  },
+  // Local, air-gapped serving. Ollama uses ARTEX's dedicated "ollama" format
+  // (pick it in the profile, no base URL needed on the default socket). An
+  // OpenAI-compatible local server (LM Studio, llama.cpp, vLLM) uses the
+  // "compatible" format with its own http://host:port/v1 base URL.
+  {
+    name: "Local model (LM Studio / llama.cpp / vLLM)",
+    id: "local-openai-compatible",
+    format: "compatible",
+    contextK: 32,
+    suggestedBaseUrl: "http://host.docker.internal:1234/v1",
+  },
 ];
 
 export function contextLabel(k: number) {

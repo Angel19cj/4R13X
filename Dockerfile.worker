@@ -48,6 +48,12 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldfl
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-adb-broker ./cmd/artex-adb-broker \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/adb ./cmd/artex-adb \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-android-surface ./cmd/artex-android-surface
+# kerbrute (Kerberos user-enum / spray). Built from a pinned module version in
+# isolated mode (pkg@version ignores the repo go.mod), checksum-verified by the
+# Go checksum database. Keep KERBRUTE_VERSION in sync with the ad-kerberos skill.
+ARG KERBRUTE_VERSION=v1.0.3
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} GOBIN=/out \
+      go install -trimpath -ldflags="-s -w" github.com/ropnop/kerbrute@${KERBRUTE_VERSION}
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 ARG TARGETARCH
@@ -60,10 +66,12 @@ ARG ANDROID_PLATFORM_TOOLS_SHA256=214548146cadb2ca3508143d8a1d4be4c59de5bb837253
 ARG FRIDA_VERSION=17.23.2
 ARG FRIDA_TOOLS_VERSION=14.11.0
 RUN set -eux; \
+    export DEBIAN_FRONTEND=noninteractive; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
       bash ca-certificates curl dnsutils git iputils-ping jq netcat-openbsd \
-      nmap openssh-client perl python3 procps tmux; \
+      nmap openssh-client perl python3 procps tmux \
+      krb5-user ldap-utils smbclient proxychains4; \
     rm -rf /var/lib/apt/lists/*; \
     groupadd -g 10001 exec; \
     useradd -u 10001 -g 10001 -d /home/exec -m -s /bin/bash exec; \
@@ -96,6 +104,24 @@ RUN set -eux; \
     python3 -c 'import frida, frida_tools, sys; assert frida.__version__ == sys.argv[1], frida.__version__' "${FRIDA_VERSION}"; \
     frida --version; \
     frida-ps --version
+
+# Impacket: the Active Directory / Kerberos toolkit used by the ad-kerberos
+# skill (impacket-GetUserSPNs for Kerberoasting, impacket-GetNPUsers for AS-REP
+# roasting, secretsdump/psexec/wmiexec for gated credentialed work). Pinned to
+# an exact version. NOTE: unlike the frida closure above this install is not
+# --require-hashes; impacket's full dependency tree has no maintained hash lock
+# here. To bring it up to the repo standard, generate requirements-ad.lock with
+# `pip-compile --generate-hashes` and switch this block to --require-hashes.
+ARG IMPACKET_VERSION=0.12.0
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends python3-pip python3-setuptools python3-wheel; \
+    pip3 install --no-cache-dir --break-system-packages "impacket==${IMPACKET_VERSION}"; \
+    apt-get purge -y --auto-remove python3-pip python3-setuptools python3-wheel; \
+    rm -rf /var/lib/apt/lists/*; \
+    find / -xdev -perm /6000 -type f -exec chmod a-s {} +; \
+    command -v impacket-GetUserSPNs >/dev/null; \
+    command -v impacket-GetNPUsers >/dev/null
 
 # artex-runner sets PYTHONPYCACHEPREFIX to this directory so Python never reads
 # a __pycache__ shipped inside /workspace. Prebuilding the system modules here
@@ -138,6 +164,10 @@ RUN chmod 0755 /usr/local/bin/artex-adb-broker
 # Offline APK static surface extraction (cmd/artex-android-surface).
 COPY --from=wrap-build /out/artex-android-surface /usr/local/bin/artex-android-surface
 RUN chmod 0755 /usr/local/bin/artex-android-surface
+
+# kerbrute (Kerberos user-enum / spray) for the ad-kerberos skill.
+COPY --from=wrap-build /out/kerbrute /usr/local/bin/kerbrute
+RUN chmod 0755 /usr/local/bin/kerbrute
 
 # Bundled ffuf binary + wordlists: the agent runs in this image, not in the panel.
 COPY --from=wrap-build /out/ffuf /usr/local/bin/ffuf

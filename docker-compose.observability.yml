@@ -1,0 +1,39 @@
+# Observability overlay: see WHY the agent decided each step, not just what it
+# found (roadmap item 1). ARTEX already emits OpenTelemetry GenAI spans for every
+# LLM call (package telemetry, opt-in). This overlay wires those spans to a local
+# trace UI so you can inspect prompts, model, token usage and finish reasons per
+# task. Add it to every compose command:
+#   docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d
+# then open the trace UI at http://localhost:16686 and pick service "artex".
+#
+# To capture the model's reasoning/content in spans as well, also set in .env:
+#   OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT=SPAN_ONLY
+#   ARTEX_OTEL_CAPTURE_REASONING=true      # reasoning only; prompts are never captured
+#
+# Jaeger is used here as a light, single-container OTLP backend. To send to
+# Langfuse instead (prompt-level LLM tracing + evals), leave this overlay out and
+# point ARTEX straight at Langfuse's OTLP endpoint in .env — see
+# docs/observability-langfuse.md.
+services:
+  artex:
+    environment:
+      # ARTEX's telemetry package turns on as soon as an OTLP endpoint is set.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-artex}
+    networks:
+      - default
+      - otel-net
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0@sha256:836e9b69c88afbedf7683ea7162e179de63b1f981662e83f5ebb68badadc710f
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686" # trace UI
+    networks:
+      - otel-net
+    restart: unless-stopped
+
+networks:
+  otel-net:
+    internal: true

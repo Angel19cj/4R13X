@@ -1,0 +1,23 @@
+# Vector memory overlay (roadmap item 2): swap the stock PostgreSQL image for
+# pgvector/pgvector, which is the same Postgres 16 plus the `vector` extension.
+# It is a drop-in superset, so existing data and the normal ARTEX schema are
+# untouched. Add it to every compose command:
+#   docker compose -f docker-compose.yml -f docker-compose.pgvector.yml up -d
+#
+# Why an overlay and not a core migration: ARTEX's numbered migrations run on
+# EVERY start and are checksum-locked. `CREATE EXTENSION vector` would fail — and
+# block startup — on a stock image, so the vector schema is OPT-IN and applied by
+# hand once, against this image, from db/optional/vector_memory.sql:
+#   docker compose -f docker-compose.yml -f docker-compose.pgvector.yml \
+#     exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+#     < db/optional/vector_memory.sql
+#
+# This stores semantic "what worked before" memory across engagements, keyed by
+# tenant for per-client isolation. See docs/vector-memory.md for the retention
+# policy and the remaining agent-side wiring (embedding generation + retrieval).
+#
+# Pinned by digest to match the repo's base-image policy; mirror this exact
+# digest into your own registry for an offline install.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30

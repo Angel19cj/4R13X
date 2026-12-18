@@ -250,7 +250,13 @@ VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
 			return 0, err
 		}
 	}
-	return id, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	// Optional vector memory (no-op unless enabled): embed the committed
+	// fact/finding for cross-engagement recall. Best-effort, off this goroutine.
+	s.db.noteMemory(s.expID, kind, raw)
+	return id, nil
 }
 
 func checkAnchorAssets(tx *sql.Tx, ids []int64) error {
