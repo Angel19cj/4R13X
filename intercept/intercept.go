@@ -1012,7 +1012,30 @@ func (i *Interceptor) Match(toolName string, input []byte) (Decision, bool) {
 		possible.HumanOnly = possibleDeny
 		return *possible, true
 	}
+	// No explicit intercept rule matched. For an MCP tool, fall back to its
+	// server-side governance classification (per-tool override, else the server's
+	// risk_level, else "ask") so an unclassified MCP tool is never allowed without
+	// an operator. This precedes the guard's LLM-judge/allow fallback; an explicit
+	// rule above still wins over the classification.
+	if i.db != nil {
+		if action, ok := i.db.MCPRiskForTool(toolName); ok {
+			return mcpRiskDecision(action, toolName), true
+		}
+	}
 	return Decision{}, false
+}
+
+// mcpRiskDecision turns an MCP risk_level (allow|ask|deny) into the gate
+// decision. Any unexpected value fails safe to ask.
+func mcpRiskDecision(action, toolName string) Decision {
+	switch action {
+	case "allow":
+		return Decision{Action: "allow", Message: "MCP tool " + toolName + " is classified allow (risk_level)"}
+	case "deny":
+		return Decision{Action: "deny", Message: "MCP tool " + toolName + " is blocked by its risk_level (deny)"}
+	default: // "ask" and any unexpected value
+		return Decision{Action: "ask", Message: "MCP tool " + toolName + " requires approval (risk_level ask or unclassified)"}
+	}
 }
 
 // denyRuleAmong reports whether a deny rule among rules matches, or may match,

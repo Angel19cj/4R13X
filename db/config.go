@@ -878,8 +878,9 @@ type MCPServer struct {
 	Env            json.RawMessage `json:"env"`
 	URL            string          `json:"url,omitempty"`
 	Enabled        bool            `json:"enabled"`
-	Insecure       bool            `json:"insecure"`        // http: skip TLS cert verification (self-signed servers, issue #108)
-	TimeoutSeconds int             `json:"timeout_seconds"` // http: per-request timeout in seconds; 0 = default 120
+	Insecure       bool            `json:"insecure"`         // http: skip TLS cert verification (self-signed servers, issue #108)
+	TimeoutSeconds int             `json:"timeout_seconds"`  // http: per-request timeout in seconds; 0 = default 120
+	RiskLevel      string          `json:"risk_level"`       // governance gate default: allow|ask|deny; "" = unclassified (resolves to ask)
 	LastConnectAt  *time.Time      `json:"last_connect_at,omitempty"`
 	LastConnectOK  *bool           `json:"last_connect_ok,omitempty"`
 	LastConnectErr *string         `json:"last_connect_err,omitempty"`
@@ -887,7 +888,7 @@ type MCPServer struct {
 }
 
 func (d *DB) ListMCP() ([]*MCPServer, error) {
-	rows, err := d.Query(`SELECT id,name,transport,COALESCE(command,''),args,env,COALESCE(url,''),enabled,insecure,COALESCE(timeout_seconds,120),last_connect_at,last_connect_ok,last_connect_err FROM mcp_servers ORDER BY id`)
+	rows, err := d.Query(`SELECT id,name,transport,COALESCE(command,''),args,env,COALESCE(url,''),enabled,insecure,COALESCE(timeout_seconds,120),COALESCE(risk_level,''),last_connect_at,last_connect_ok,last_connect_err FROM mcp_servers ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -895,7 +896,7 @@ func (d *DB) ListMCP() ([]*MCPServer, error) {
 	for rows.Next() {
 		var m MCPServer
 		var args, env []byte
-		if err := rows.Scan(&m.ID, &m.Name, &m.Transport, &m.Command, &args, &env, &m.URL, &m.Enabled, &m.Insecure, &m.TimeoutSeconds, &m.LastConnectAt, &m.LastConnectOK, &m.LastConnectErr); err != nil {
+		if err := rows.Scan(&m.ID, &m.Name, &m.Transport, &m.Command, &args, &env, &m.URL, &m.Enabled, &m.Insecure, &m.TimeoutSeconds, &m.RiskLevel, &m.LastConnectAt, &m.LastConnectOK, &m.LastConnectErr); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -922,6 +923,42 @@ func (d *DB) ListMCP() ([]*MCPServer, error) {
 // MCPToolNames returns the cached tool names for a server (empty until discovered).
 func (d *DB) MCPToolNames(serverID int64) ([]string, error) {
 	return queryList(d, scanString, `SELECT tool_name FROM mcp_tools_cache WHERE server_id=$1 ORDER BY tool_name`, serverID)
+}
+
+// mcpToolNamePrefix is how an MCP tool call is named to the governance gate:
+// mcp__<server>__<tool> (see the agent assembly / antipoll naming).
+const mcpToolNamePrefix = "mcp__"
+
+// MCPRiskForTool resolves the governance action for an MCP tool call named
+// "mcp__<server>__<tool>": the per-tool override (mcp_tools_cache.risk_level) if
+// set, else the server's risk_level, else "ask". ok is false only when name is
+// not an MCP tool name, so a caller leaves non-MCP decisions untouched. For any
+// MCP tool name ok is true and the action defaults to "ask" — even when the
+// server is unknown or the lookup fails — so an unclassified MCP tool is never
+// auto-allowed. This mirrors sandbox.MCPProfile.RiskFor, but reads the
+// server-side registry the intercept gate can see (the runner profile file may
+// live in another process).
+func (d *DB) MCPRiskForTool(name string) (action string, ok bool) {
+	rest, isMCP := strings.CutPrefix(name, mcpToolNamePrefix)
+	if !isMCP {
+		return "", false
+	}
+	server, tool, _ := strings.Cut(rest, "__") // server = first segment, tool = the rest
+	if server == "" {
+		return "ask", true
+	}
+	var lvl string
+	err := d.QueryRow(`
+SELECT COALESCE(t.risk_level, s.risk_level, 'ask')
+  FROM mcp_servers s
+  LEFT JOIN mcp_tools_cache t ON t.server_id = s.id AND t.tool_name = $2
+ WHERE s.name = $1`, server, tool).Scan(&lvl)
+	if err != nil {
+		// Known MCP tool name but unknown server (ErrNoRows) or a transient lookup
+		// error: fail safe on this sensitive path — ask rather than auto-allow.
+		return "ask", true
+	}
+	return lvl, true
 }
 
 // MCPTool is one cached tool of an MCP server (name + description).

@@ -941,6 +941,14 @@ ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS timeout_seconds INT NOT NULL DE
 ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS last_connect_at TIMESTAMPTZ;
 ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS last_connect_ok BOOLEAN;
 ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS last_connect_err TEXT;
+-- Governance classification for the intercept gate: the action an MCP tool call
+-- gets when no explicit intercept rule matches. NULL (the default) resolves to
+-- 'ask' in code, so a newly registered server is never auto-allowed. See
+-- intercept.Interceptor.Match / db.MCPRiskForTool and docs/MCP-CONTAINERS.md.
+ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS risk_level TEXT;
+ALTER TABLE mcp_servers DROP CONSTRAINT IF EXISTS mcp_servers_risk_level_check;
+ALTER TABLE mcp_servers ADD CONSTRAINT mcp_servers_risk_level_check
+    CHECK (risk_level IS NULL OR risk_level IN ('allow','ask','deny'));
 DROP TRIGGER IF EXISTS trg_mcp_upd ON mcp_servers;
 CREATE TRIGGER trg_mcp_upd BEFORE UPDATE ON mcp_servers
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
@@ -961,6 +969,13 @@ CREATE TABLE IF NOT EXISTS mcp_tools_cache (
     discovered_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (server_id, tool_name)
 );
+-- Optional per-tool override of the server's risk_level (NULL = inherit the
+-- server classification, then 'ask'). Lets a read-only tool be 'allow' while its
+-- server stays 'ask'. Resolved by db.MCPRiskForTool.
+ALTER TABLE mcp_tools_cache ADD COLUMN IF NOT EXISTS risk_level TEXT;
+ALTER TABLE mcp_tools_cache DROP CONSTRAINT IF EXISTS mcp_tools_cache_risk_level_check;
+ALTER TABLE mcp_tools_cache ADD CONSTRAINT mcp_tools_cache_risk_level_check
+    CHECK (risk_level IS NULL OR risk_level IN ('allow','ask','deny'));
 
 -- =====================================================================
 -- G. Visibility: agent × mcp / skill

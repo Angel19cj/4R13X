@@ -56,15 +56,21 @@ Every MCP server is classified for the governance gate at registration:
 
 `tool_risk_levels` overrides the server default for named tools (e.g. mark a
 read-only `list`/`get` tool `allow` while the server stays `ask`). Values must be
-`allow`, `ask` or `deny`; an invalid value fails runner startup. In code the
-resolved action is `MCPProfile.RiskFor(tool)`.
+`allow`, `ask` or `deny`; an invalid value fails runner startup. In the runner
+profile the resolved action is `MCPProfile.RiskFor(tool)`.
 
-> Wiring note: `RiskFor` is the classification source of truth. The governance
-> gate (`intercept.Interceptor.Match`) must consult it as the **default action**
-> for an MCP tool call when no explicit intercept rule already matches, so an
-> unclassified tool falls through to `ask` rather than the generic default. That
-> one call site is the remaining step and needs a build; the classification,
-> validation and accessor above are complete.
+**How the gate uses it (wired).** The intercept gate runs server-side, so it
+reads the classification from the server-side registry, not the runner file:
+the `mcp_servers.risk_level` column (per-server) and `mcp_tools_cache.risk_level`
+(per-tool override), both `allow|ask|deny`, `NULL` = inherit → `ask`. When no
+explicit intercept rule matches an MCP tool call, `intercept.Interceptor.Match`
+calls `db.MCPRiskForTool("mcp__<server>__<tool>")` and returns that action —
+*before* the LLM-judge/allow fallback — so an unclassified MCP tool defaults to
+`ask` instead of being auto-allowed. An explicit intercept rule still wins over
+the classification. `MCPRiskForTool` mirrors `MCPProfile.RiskFor`'s precedence
+(per-tool override → server → `ask`); the runner file and the DB are the two
+registration surfaces, and operators should keep a server's classification in
+step across both.
 
 Use immutable image digests for production. Install the file outside all task
 workspaces, readable only by the administrator/runner. For Compose, add an
