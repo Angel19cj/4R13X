@@ -1,4 +1,12 @@
 {
+  "Risk level (governance gate)": "Nivel de riesgo (control de gobernanza)",
+  "Unclassified (defaults to ask)": "Sin clasificar (por defecto, preguntar)",
+  "Allow — tools run without asking": "Permitir — las herramientas se ejecutan sin preguntar",
+  "Ask — every call waits for approval": "Preguntar — cada llamada espera aprobación",
+  "Deny — tools are blocked": "Denegar — las herramientas se bloquean",
+  "Default action when no intercept rule matches a tool from this server. An explicit intercept rule still takes precedence.": "Acción por defecto cuando ninguna regla de interceptación coincide con una herramienta de este servidor. Una regla de interceptación explícita sigue teniendo prioridad.",
+  "Risk level for {tool}": "Nivel de riesgo para {tool}",
+  "Inherit server": "Heredar del servidor",
   "- removed": "- eliminado",
   "-1 = a broken stream goes straight to the outer intent rerun": "-1 = un stream roto pasa directamente a la nueva ejecución externa de la intención",
   "-1 = hand the empty response through as-is": "-1 = se reenvía la respuesta vacía tal cual",

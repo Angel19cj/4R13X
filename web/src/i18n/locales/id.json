@@ -1,4 +1,12 @@
 {
+  "Risk level (governance gate)": "Tingkat risiko (gerbang tata kelola)",
+  "Unclassified (defaults to ask)": "Belum diklasifikasikan (default: tanya)",
+  "Allow — tools run without asking": "Izinkan — alat berjalan tanpa bertanya",
+  "Ask — every call waits for approval": "Tanya — setiap panggilan menunggu persetujuan",
+  "Deny — tools are blocked": "Tolak — alat diblokir",
+  "Default action when no intercept rule matches a tool from this server. An explicit intercept rule still takes precedence.": "Tindakan default saat tidak ada aturan intersepsi yang cocok dengan alat dari server ini. Aturan intersepsi eksplisit tetap diutamakan.",
+  "Risk level for {tool}": "Tingkat risiko untuk {tool}",
+  "Inherit server": "Warisi dari server",
   "- removed": "- dihapus",
   "-1 = a broken stream goes straight to the outer intent rerun": "-1 = aliran yang terputus langsung diteruskan ke rerun intent luar",
   "-1 = hand the empty response through as-is": "-1 = respons kosong diteruskan apa adanya",

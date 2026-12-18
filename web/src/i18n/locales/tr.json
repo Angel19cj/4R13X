@@ -1,4 +1,12 @@
 {
+  "Risk level (governance gate)": "Risk düzeyi (yönetişim geçidi)",
+  "Unclassified (defaults to ask)": "Sınıflandırılmamış (varsayılan: sor)",
+  "Allow — tools run without asking": "İzin ver — araçlar sormadan çalışır",
+  "Ask — every call waits for approval": "Sor — her çağrı onay bekler",
+  "Deny — tools are blocked": "Reddet — araçlar engellenir",
+  "Default action when no intercept rule matches a tool from this server. An explicit intercept rule still takes precedence.": "Bu sunucudaki bir araçla hiçbir yakalama kuralı eşleşmediğinde uygulanan varsayılan eylem. Açık bir yakalama kuralı yine de önceliklidir.",
+  "Risk level for {tool}": "{tool} için risk düzeyi",
+  "Inherit server": "Sunucudan devral",
   "- removed": "- kaldırıldı",
   "-1 = a broken stream goes straight to the outer intent rerun": "-1 = kopan akış doğrudan dıştaki niyet yeniden çalıştırmasına gider",
   "-1 = hand the empty response through as-is": "-1 = boş yanıtı olduğu gibi ilet",

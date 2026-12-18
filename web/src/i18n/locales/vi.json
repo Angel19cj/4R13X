@@ -1,4 +1,12 @@
 {
+  "Risk level (governance gate)": "Mức rủi ro (cổng quản trị)",
+  "Unclassified (defaults to ask)": "Chưa phân loại (mặc định: hỏi)",
+  "Allow — tools run without asking": "Cho phép — công cụ chạy mà không cần hỏi",
+  "Ask — every call waits for approval": "Hỏi — mỗi lần gọi đều chờ phê duyệt",
+  "Deny — tools are blocked": "Từ chối — công cụ bị chặn",
+  "Default action when no intercept rule matches a tool from this server. An explicit intercept rule still takes precedence.": "Hành động mặc định khi không có quy tắc chặn nào khớp với một công cụ của máy chủ này. Một quy tắc chặn rõ ràng vẫn được ưu tiên.",
+  "Risk level for {tool}": "Mức rủi ro cho {tool}",
+  "Inherit server": "Kế thừa từ máy chủ",
   "- removed": "- đã xóa",
   "-1 = a broken stream goes straight to the outer intent rerun": "-1 = luồng bị đứt sẽ chuyển thẳng sang lần chạy lại ý định ở lớp ngoài",
   "-1 = hand the empty response through as-is": "-1 = chuyển tiếp phản hồi trống nguyên trạng",

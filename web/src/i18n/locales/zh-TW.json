@@ -1,4 +1,12 @@
 {
+  "Risk level (governance gate)": "風險級別（治理閘門）",
+  "Unclassified (defaults to ask)": "未分類（預設詢問）",
+  "Allow — tools run without asking": "允許 — 工具無需詢問即可執行",
+  "Ask — every call waits for approval": "申請 — 每次呼叫都等待審批",
+  "Deny — tools are blocked": "拒絕 — 工具被封鎖",
+  "Default action when no intercept rule matches a tool from this server. An explicit intercept rule still takes precedence.": "當沒有攔截規則符合此伺服器的某個工具時的預設動作。明確的攔截規則仍然優先。",
+  "Risk level for {tool}": "{tool} 的風險級別",
+  "Inherit server": "繼承伺服器",
   "- removed": "- 刪除",
   "-1 = a broken stream goes straight to the outer intent rerun": "-1 = 斷流直接交給外層的意圖重跑",
   "-1 = hand the empty response through as-is": "-1 = 空響應直接原樣交出",
