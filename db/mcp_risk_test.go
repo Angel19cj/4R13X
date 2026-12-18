@@ -43,7 +43,8 @@ func TestMCPRiskForTool(t *testing.T) {
 		{"mcp__artex_test_allow__safe", "allow", true},  // server allow, tool not overridden
 		{"mcp__artex_test_allow__danger", "deny", true}, // per-tool override wins over server
 		{"mcp__artex_test_deny__x", "deny", true},       // server deny
-		{"mcp__no_such_server__x", "ask", true},         // unknown server, still MCP -> ask (fail safe)
+		{"mcp__no_such_server__x", "", false},           // server not registered -> leave to the rest of the gate
+		{"mcp__", "", false},                            // malformed (no server) -> not classified
 	}
 	for _, c := range cases {
 		got, ok := d.MCPRiskForTool(c.name)

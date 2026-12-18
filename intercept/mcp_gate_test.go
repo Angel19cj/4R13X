@@ -35,9 +35,11 @@ func TestMatchMCPRiskFallback(t *testing.T) {
 	if dec, ok := ic.Match("mcp__artex_gate_deny__exec", input); !ok || dec.Action != "deny" {
 		t.Fatalf("Match(deny server) = (%+v, %v), want action=deny ok=true", dec, ok)
 	}
-	// An unknown server is still an MCP tool -> ask (never auto-allow).
-	if dec, ok := ic.Match("mcp__artex_gate_unknown__x", input); !ok || dec.Action != "ask" {
-		t.Fatalf("Match(unknown server) = (%+v, %v), want action=ask ok=true", dec, ok)
+	// An unregistered MCP server is not this gate's concern: the fallback does not
+	// fire, so Match returns no-match and the rest of the gate (rules, target
+	// pins, judge) decides — exactly as before the risk wiring.
+	if dec, ok := ic.Match("mcp__artex_gate_unknown__x", input); ok {
+		t.Fatalf("Match(unregistered server) = (%+v, %v), want ok=false", dec, ok)
 	}
 	// A non-MCP tool with no matching rule still returns no-match (fallback does
 	// not fire), leaving the guard's existing behavior untouched.

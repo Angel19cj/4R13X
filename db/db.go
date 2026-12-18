@@ -348,11 +348,19 @@ ON CONFLICT (agent_id, var_name) DO UPDATE
 	// --browser chromium: the default is the "chrome" channel (Google Chrome),
 	// which the image does not have; it ships Playwright's Chromium.
 	if _, err := d.Exec(`
-INSERT INTO mcp_servers(name, transport, command, args, env, enabled)
-VALUES ('browser', 'stdio', $1, $2, '{}', false)
+INSERT INTO mcp_servers(name, transport, command, args, env, enabled, risk_level)
+VALUES ('browser', 'stdio', $1, $2, '{}', false, 'allow')
 ON CONFLICT (name) DO NOTHING`,
 		browserMCPCommand, browserMCPSeedArgs); err != nil {
 		return fmt.Errorf("seed browser mcp: %w", err)
+	}
+	// The built-in browser server is first-party and trusted; its destinations are
+	// governed by the target gate, not a per-call tool ask. Classify it 'allow' so
+	// the MCP risk fallback (unclassified → ask) does not force approval on every
+	// browser call. Idempotent null→allow upgrade for DBs seeded before risk_level
+	// existed; an operator's explicit choice (non-null) is preserved.
+	if _, err := d.Exec(`UPDATE mcp_servers SET risk_level='allow' WHERE name='browser' AND risk_level IS NULL`); err != nil {
+		return fmt.Errorf("classify browser mcp: %w", err)
 	}
 	if err := d.migrateStockBrowserMCP(); err != nil {
 		return fmt.Errorf("migrate browser mcp: %w", err)

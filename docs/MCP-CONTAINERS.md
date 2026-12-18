@@ -65,9 +65,11 @@ management page avoids two sources of truth.
 **How the gate uses it (wired).** When no explicit intercept rule matches an MCP
 tool call, `intercept.Interceptor.Match` calls
 `db.MCPRiskForTool("mcp__<server>__<tool>")` and returns that action — *before*
-the LLM-judge/allow fallback — so an unclassified MCP tool defaults to `ask`
-instead of being auto-allowed. An explicit intercept rule still wins over the
-classification. Set it in the MCP management page: the server editor's **Risk
+the LLM-judge/allow fallback — so a tool of a **registered** server that is
+unclassified defaults to `ask` instead of being auto-allowed. (A name whose
+server has no `mcp_servers` row is left to the rest of the gate, since a tool is
+only callable when its server is registered.) An explicit intercept rule still
+wins over the classification. Set it in the MCP management page: the server editor's **Risk
 level** field sets `mcp_servers.risk_level`, and the **tools** tab sets a per-tool
 override (`mcp_tools_cache.risk_level`, "Inherit server" clears it). A re-discovery
 keeps existing per-tool overrides for tools the server still advertises.

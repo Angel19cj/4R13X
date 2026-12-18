@@ -931,13 +931,16 @@ const mcpToolNamePrefix = "mcp__"
 
 // MCPRiskForTool resolves the governance action for an MCP tool call named
 // "mcp__<server>__<tool>": the per-tool override (mcp_tools_cache.risk_level) if
-// set, else the server's risk_level, else "ask". ok is false only when name is
-// not an MCP tool name, so a caller leaves non-MCP decisions untouched. For any
-// MCP tool name ok is true and the action defaults to "ask" — even when the
-// server is unknown or the lookup fails — so an unclassified MCP tool is never
-// auto-allowed. Classification lives only here (the DB), the single source of
-// truth the server-side intercept gate can read; the runner profile file governs
-// execution only and may live in another process.
+// set, else the server's risk_level, else "ask". It classifies only tools of a
+// *registered* server: ok is false when name is not an MCP tool name, is
+// malformed, or names a server with no mcp_servers row — the caller then leaves
+// the decision to the rest of the gate (rules, target pins, judge), unchanged.
+// A registered but unclassified server resolves to "ask" (COALESCE default), so
+// adding a server or tool catalog never silently auto-allows it. Only a real
+// lookup error (not "no such server") fails safe to "ask". Classification lives
+// only here (the DB), the single source of truth the server-side intercept gate
+// can read; the runner profile file governs execution only and may live in
+// another process.
 func (d *DB) MCPRiskForTool(name string) (action string, ok bool) {
 	rest, isMCP := strings.CutPrefix(name, mcpToolNamePrefix)
 	if !isMCP {
@@ -945,7 +948,7 @@ func (d *DB) MCPRiskForTool(name string) (action string, ok bool) {
 	}
 	server, tool, _ := strings.Cut(rest, "__") // server = first segment, tool = the rest
 	if server == "" {
-		return "ask", true
+		return "", false
 	}
 	var lvl string
 	err := d.QueryRow(`
@@ -953,9 +956,15 @@ SELECT COALESCE(t.risk_level, s.risk_level, 'ask')
   FROM mcp_servers s
   LEFT JOIN mcp_tools_cache t ON t.server_id = s.id AND t.tool_name = $2
  WHERE s.name = $1`, server, tool).Scan(&lvl)
-	if err != nil {
-		// Known MCP tool name but unknown server (ErrNoRows) or a transient lookup
-		// error: fail safe on this sensitive path — ask rather than auto-allow.
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		// The server is not registered: not this gate's concern — in a real
+		// deployment an MCP tool is only callable when its server is registered,
+		// so an unknown name falls through to the rest of the gate.
+		return "", false
+	case err != nil:
+		// A registered server may exist but the lookup failed transiently: fail
+		// safe on this sensitive path — ask rather than auto-allow.
 		return "ask", true
 	}
 	return lvl, true
