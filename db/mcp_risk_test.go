@@ -97,3 +97,67 @@ func TestSaveMCPRiskLevelRoundTrip(t *testing.T) {
 		t.Errorf("MCPRiskForTool after clear = (%q, %v), want (ask, true)", a, ok)
 	}
 }
+
+// TestMCPToolRiskOverrideAndPreservation covers the per-tool override path:
+// SetMCPToolRisk resolves through the gate, MCPToolsDetailed reports it, and the
+// override survives a tool re-discovery (SaveMCPTools) for tools that remain.
+func TestMCPToolRiskOverrideAndPreservation(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		t.Fatalf("open test database: %v", err)
+	}
+	t.Cleanup(func() { d.Close() })
+
+	var sid int64
+	if err := d.QueryRow(`INSERT INTO mcp_servers(name, transport, risk_level) VALUES('artex_tool_srv','stdio','ask') RETURNING id`).Scan(&sid); err != nil {
+		t.Fatalf("insert server: %v", err)
+	}
+	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM mcp_servers WHERE id=$1`, sid) }) // cascades to tools
+	if err := d.SaveMCPTools(sid, []MCPTool{{Name: "read_file", Description: "r"}, {Name: "write_file", Description: "w"}}); err != nil {
+		t.Fatalf("save tools: %v", err)
+	}
+
+	if n, err := d.SetMCPToolRisk(sid, "read_file", "allow"); err != nil || n != 1 {
+		t.Fatalf("SetMCPToolRisk(read_file, allow) = (%d, %v), want (1, nil)", n, err)
+	}
+	if n, err := d.SetMCPToolRisk(sid, "not_a_tool", "allow"); err != nil || n != 0 {
+		t.Fatalf("SetMCPToolRisk(unknown) = (%d, %v), want (0, nil)", n, err)
+	}
+
+	// Gate: the override wins for read_file; write_file still inherits the server.
+	if a, ok := d.MCPRiskForTool("mcp__artex_tool_srv__read_file"); !ok || a != "allow" {
+		t.Errorf("read_file resolve = (%q, %v), want (allow, true)", a, ok)
+	}
+	if a, ok := d.MCPRiskForTool("mcp__artex_tool_srv__write_file"); !ok || a != "ask" {
+		t.Errorf("write_file resolve = (%q, %v), want (ask, true)", a, ok)
+	}
+
+	// MCPToolsDetailed surfaces the override for the UI.
+	tools, err := d.MCPToolsDetailed(sid)
+	if err != nil {
+		t.Fatalf("detailed: %v", err)
+	}
+	risk := map[string]string{}
+	for _, tl := range tools {
+		risk[tl.Name] = tl.RiskLevel
+	}
+	if risk["read_file"] != "allow" || risk["write_file"] != "" {
+		t.Errorf("MCPToolsDetailed risk = %v, want read_file=allow write_file=\"\"", risk)
+	}
+
+	// Re-discovery keeps the override for the tool that remains.
+	if err := d.SaveMCPTools(sid, []MCPTool{{Name: "read_file", Description: "r-updated"}}); err != nil {
+		t.Fatalf("re-discover: %v", err)
+	}
+	if a, ok := d.MCPRiskForTool("mcp__artex_tool_srv__read_file"); !ok || a != "allow" {
+		t.Errorf("override lost across re-discovery: read_file = (%q, %v), want (allow, true)", a, ok)
+	}
+
+	// Clearing the override returns the tool to the server default.
+	if n, err := d.SetMCPToolRisk(sid, "read_file", ""); err != nil || n != 1 {
+		t.Fatalf("clear = (%d, %v), want (1, nil)", n, err)
+	}
+	if a, ok := d.MCPRiskForTool("mcp__artex_tool_srv__read_file"); !ok || a != "ask" {
+		t.Errorf("after clear read_file = (%q, %v), want (ask, true)", a, ok)
+	}
+}

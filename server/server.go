@@ -1135,6 +1135,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "POST /api/mcp", perm.Authenticated, s.pgSaveMCP)
 	s.handle(mux, "DELETE /api/mcp/{id}", perm.Authenticated, s.pgDeleteMCP)
 	s.handle(mux, "GET /api/mcp/{id}/tools", perm.Authenticated, s.pgMCPTools)
+	s.handle(mux, "POST /api/mcp/{id}/tools/risk", perm.Authenticated, s.pgSetMCPToolRisk)
 	s.handle(mux, "POST /api/mcp/{id}/refresh", perm.Authenticated, s.pgRefreshMCP)
 	// asset sync — ScopeSentry data source
 	s.handle(mux, "GET /api/sync/scopesentry/status", perm.Authenticated, s.syncSSStatus)

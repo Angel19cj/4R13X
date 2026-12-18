@@ -67,8 +67,10 @@ tool call, `intercept.Interceptor.Match` calls
 `db.MCPRiskForTool("mcp__<server>__<tool>")` and returns that action — *before*
 the LLM-judge/allow fallback — so an unclassified MCP tool defaults to `ask`
 instead of being auto-allowed. An explicit intercept rule still wins over the
-classification. Until the management page exposes an editor, set it directly,
-e.g. `UPDATE mcp_servers SET risk_level='allow' WHERE name='rea';`.
+classification. Set it in the MCP management page: the server editor's **Risk
+level** field sets `mcp_servers.risk_level`, and the **tools** tab sets a per-tool
+override (`mcp_tools_cache.risk_level`, "Inherit server" clears it). A re-discovery
+keeps existing per-tool overrides for tools the server still advertises.
 
 Use immutable image digests for production. Install the file outside all task
 workspaces, readable only by the administrator/runner. For Compose, add an

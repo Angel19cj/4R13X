@@ -965,15 +965,16 @@ SELECT COALESCE(t.risk_level, s.risk_level, 'ask')
 type MCPTool struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	RiskLevel   string `json:"risk_level"` // per-tool governance override: allow|ask|deny; "" = inherit the server
 }
 
 // MCPToolsDetailed returns the cached tools (name + description) for a server.
 func (d *DB) MCPToolsDetailed(serverID int64) ([]MCPTool, error) {
 	return queryList(d, func(rows *sql.Rows) (MCPTool, error) {
 		var t MCPTool
-		err := rows.Scan(&t.Name, &t.Description)
+		err := rows.Scan(&t.Name, &t.Description, &t.RiskLevel)
 		return t, err
-	}, `SELECT tool_name, COALESCE(description,'') FROM mcp_tools_cache WHERE server_id=$1 ORDER BY tool_name`, serverID)
+	}, `SELECT tool_name, COALESCE(description,''), COALESCE(risk_level,'') FROM mcp_tools_cache WHERE server_id=$1 ORDER BY tool_name`, serverID)
 }
 
 // SaveMCPTools replaces the cached tool list for a server (called after discovery).
@@ -983,16 +984,53 @@ func (d *DB) SaveMCPTools(serverID int64, tools []MCPTool) error {
 		return err
 	}
 	defer tx.Rollback()
+	// Preserve per-tool risk overrides across a re-discovery: the delete+reinsert
+	// below would otherwise wipe mcp_tools_cache.risk_level. Tools the server no
+	// longer advertises drop out (and so do their overrides, correctly).
+	prevRisk := map[string]string{}
+	rows, err := tx.Query(`SELECT tool_name, risk_level FROM mcp_tools_cache WHERE server_id=$1 AND risk_level IS NOT NULL`, serverID)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var name, lvl string
+		if err := rows.Scan(&name, &lvl); err != nil {
+			rows.Close()
+			return err
+		}
+		prevRisk[name] = lvl
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`DELETE FROM mcp_tools_cache WHERE server_id=$1`, serverID); err != nil {
 		return err
 	}
 	for _, t := range tools {
-		if _, err := tx.Exec(`INSERT INTO mcp_tools_cache(server_id, tool_name, description) VALUES ($1,$2,$3)
-ON CONFLICT (server_id, tool_name) DO UPDATE SET description=EXCLUDED.description`, serverID, t.Name, t.Description); err != nil {
+		var risk any // nil → stored as NULL (inherit the server)
+		if lvl := prevRisk[t.Name]; lvl != "" {
+			risk = lvl
+		}
+		if _, err := tx.Exec(`INSERT INTO mcp_tools_cache(server_id, tool_name, description, risk_level) VALUES ($1,$2,$3,$4)`,
+			serverID, t.Name, t.Description, risk); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
+}
+
+// SetMCPToolRisk sets (or clears, when level is "") the per-tool governance
+// override for one cached tool. level must already be validated as one of
+// allow|ask|deny or empty. It returns the number of rows updated: 0 means the
+// tool is not in the cache for that server (discover its tools first).
+func (d *DB) SetMCPToolRisk(serverID int64, toolName, level string) (int64, error) {
+	res, err := d.Exec(`UPDATE mcp_tools_cache SET risk_level=NULLIF($3,'') WHERE server_id=$1 AND tool_name=$2`,
+		serverID, toolName, level)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // UpdateMCPHealth records the outcome of one connect attempt. The WHERE clause

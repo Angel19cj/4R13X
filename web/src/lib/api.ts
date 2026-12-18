@@ -1563,6 +1563,8 @@ export const api = {
   saveMcpServer: (m: Partial<MCPServer>) => post<{ id: number }>("/mcp", m),
   deleteMcpServer: (id: number) => del<{ deleted: number }>(`/mcp/${id}`),
   mcpTools: (id: number) => get<{ tools: MCPTool[] }>(`/mcp/${id}/tools`).then((r) => arr(r.tools)),
+  setMcpToolRisk: (id: number, toolName: string, riskLevel: "" | "allow" | "ask" | "deny") =>
+    post<{ updated: number }>(`/mcp/${id}/tools/risk`, { tool_name: toolName, risk_level: riskLevel }),
   refreshMcpServer: (id: number) => post<{ tools: MCPTool[] }>(`/mcp/${id}/refresh`, {}).then((r) => arr(r.tools)),
 
   // ---- asset sync (ScopeSentry data source) ----

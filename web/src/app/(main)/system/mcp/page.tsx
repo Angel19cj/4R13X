@@ -231,6 +231,22 @@ export default function MCPPage() {
     onError: (e) => toast.error(t("Refresh failed: {error}", { error: e.message })),
   });
 
+  const setToolRisk = useMutation({
+    mutationFn: (v: { toolName: string; riskLevel: "" | "allow" | "ask" | "deny" }) =>
+      api.setMcpToolRisk(editing?.id ?? 0, v.toolName, v.riskLevel),
+    onSuccess: (_res, v) => {
+      if (editing) {
+        void writeQueryData(
+          queryClient,
+          queryKeys.mcpTools(editing.id),
+          tools.map((tl) => (tl.name === v.toolName ? { ...tl, risk_level: v.riskLevel } : tl)),
+        );
+      }
+      toast.success(t("Saved"));
+    },
+    onError: (e) => toast.error(t("Save failed: {error}", { error: e.message })),
+  });
+
   async function removeServer(s: MCPServer) {
     if (!serversRead.seen) return;
     try {
@@ -418,11 +434,30 @@ export default function MCPPage() {
         ) : (
           <div className="flex flex-col divide-y">
             {tools.map((tool) => (
-              <div key={tool.name} className="py-2.5">
-                <code className="font-mono text-sm">{tool.name}</code>
-                {tool.description && (
-                  <p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">{tool.description}</p>
-                )}
+              <div key={tool.name} className="flex items-start justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <code className="font-mono text-sm">{tool.name}</code>
+                  {tool.description && (
+                    <p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">{tool.description}</p>
+                  )}
+                </div>
+                <NativeSelect
+                  aria-label={t("Risk level for {tool}", { tool: tool.name })}
+                  className="w-40 shrink-0"
+                  value={tool.risk_level ?? ""}
+                  disabled={setToolRisk.isPending}
+                  onChange={(e) =>
+                    setToolRisk.mutate({
+                      toolName: tool.name,
+                      riskLevel: e.target.value as "" | "allow" | "ask" | "deny",
+                    })
+                  }
+                >
+                  <NativeSelectOption value="">{t("Inherit server")}</NativeSelectOption>
+                  <NativeSelectOption value="allow">{t("Allow")}</NativeSelectOption>
+                  <NativeSelectOption value="ask">{t("Ask")}</NativeSelectOption>
+                  <NativeSelectOption value="deny">{t("Deny")}</NativeSelectOption>
+                </NativeSelect>
               </div>
             ))}
           </div>

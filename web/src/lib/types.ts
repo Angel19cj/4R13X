@@ -1441,6 +1441,7 @@ export interface MCPServer {
 export interface MCPTool {
   name: string;
   description: string;
+  risk_level?: "" | "allow" | "ask" | "deny"; // per-tool governance override; "" = inherit the server
 }
 
 // ---- Skills ----

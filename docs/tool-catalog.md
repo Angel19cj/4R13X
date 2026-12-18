@@ -43,7 +43,9 @@ Runner execution profiles (`mcp-profiles.json`) — no risk here, that is DB sta
 }
 ```
 
-Classification (in the DB; until the management page exposes an editor, set it directly):
+Classification lives in the DB and is set from the MCP management page: the server
+editor's **Risk level** field for the per-server default, and the **tools** tab for
+per-tool overrides. The equivalent SQL (useful for scripting a batch):
 
 ```sql
 UPDATE mcp_servers SET risk_level='allow' WHERE name IN ('httpx','katana');

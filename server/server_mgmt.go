@@ -1167,6 +1167,45 @@ func (s *Server) pgMCPTools(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"tools": tools})
 }
 
+// pgSetMCPToolRisk sets or clears one cached tool's per-tool governance override
+// (mcp_tools_cache.risk_level). An empty risk_level clears it (the tool inherits
+// the server). 404 when the tool is not cached for the server (discover first).
+func (s *Server) pgSetMCPToolRisk(w http.ResponseWriter, r *http.Request) {
+	pg := s.pg(w)
+	if pg == nil {
+		return
+	}
+	id, _ := pathInt(r, "id")
+	var body struct {
+		ToolName  string `json:"tool_name"`
+		RiskLevel string `json:"risk_level"`
+	}
+	if err := decode(w, r, &body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if strings.TrimSpace(body.ToolName) == "" {
+		writeErr(w, 400, "tool_name is required")
+		return
+	}
+	switch body.RiskLevel {
+	case "", "allow", "ask", "deny":
+	default:
+		writeErr(w, 400, "risk_level must be allow, ask or deny")
+		return
+	}
+	n, err := pg.SetMCPToolRisk(id, body.ToolName, body.RiskLevel)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	if n == 0 {
+		writeErr(w, 404, "tool not found for this server")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"updated": n})
+}
+
 // ---------- skills (filesystem) ----------
 
 type skillFileNode struct {
