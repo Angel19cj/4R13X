@@ -57,7 +57,8 @@ used as before.
 
 ## Not ported (by design)
 
-The roadmap's item 7 (Cairn-style roleless blackboard) stays out of this repo:
-it is an exploratory spike for a separate sandbox, conditioned on the governance
-layer, and carries the documented abuse history. See the roadmap for the
-rationale.
+The Cairn-style roleless blackboard stays out of this repo: it is an exploratory
+spike for a separate sandbox, conditioned on the governance layer, and carries a
+documented abuse history. Its design and preconditions are in
+[cairn-spike.md](cairn-spike.md); only the shared governance primitives it reuses
+(`risk_level`, intercept, telemetry) live here, never the blackboard engine.
