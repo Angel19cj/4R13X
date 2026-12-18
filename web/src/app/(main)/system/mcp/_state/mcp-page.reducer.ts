@@ -2,6 +2,7 @@ import { mergePatch, setSlice } from "@/lib/reducers/slice";
 import type { MCPServer } from "@/lib/types";
 
 export type Transport = "stdio" | "http" | "sse";
+export type RiskLevel = "" | "allow" | "ask" | "deny";
 export type FormState = {
   name: string;
   transport: Transport;
@@ -11,6 +12,7 @@ export type FormState = {
   env: string;
   insecure: boolean;
   timeoutSeconds: string;
+  riskLevel: RiskLevel;
 };
 export const emptyForm: FormState = {
   name: "",
@@ -21,6 +23,7 @@ export const emptyForm: FormState = {
   env: "",
   insecure: false,
   timeoutSeconds: "",
+  riskLevel: "",
 };
 
 export type MCPEditorTab = "config" | "tools";

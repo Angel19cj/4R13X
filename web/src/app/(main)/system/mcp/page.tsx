@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -156,6 +157,7 @@ export default function MCPPage() {
         env: envToText(s.env),
         insecure: s.insecure ?? false,
         timeoutSeconds: s.timeout_seconds ? String(s.timeout_seconds) : "",
+        riskLevel: s.risk_level ?? "",
       },
     });
   }
@@ -214,6 +216,7 @@ export default function MCPPage() {
       ...(editing ? { id: editing.id } : {}),
       name: form.name.trim(),
       enabled: current ? current.enabled : true,
+      risk_level: form.riskLevel,
       ...base,
     });
   }
@@ -371,6 +374,24 @@ export default function MCPPage() {
             value={form.env}
             onChange={(e) => setF({ env: e.target.value })}
           />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="m-risk">{t("Risk level (governance gate)")}</Label>
+          <NativeSelect
+            id="m-risk"
+            value={form.riskLevel}
+            onChange={(e) => setF({ riskLevel: e.target.value as FormState["riskLevel"] })}
+          >
+            <NativeSelectOption value="">{t("Unclassified (defaults to ask)")}</NativeSelectOption>
+            <NativeSelectOption value="allow">{t("Allow — tools run without asking")}</NativeSelectOption>
+            <NativeSelectOption value="ask">{t("Ask — every call waits for approval")}</NativeSelectOption>
+            <NativeSelectOption value="deny">{t("Deny — tools are blocked")}</NativeSelectOption>
+          </NativeSelect>
+          <p className="text-muted-foreground text-xs">
+            {t(
+              "Default action when no intercept rule matches a tool from this server. An explicit intercept rule still takes precedence.",
+            )}
+          </p>
         </div>
       </div>
     );
