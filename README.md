@@ -43,13 +43,33 @@ justify it, and every autonomous action passes through scope rules, approval gat
 
 ## Quick start
 
+One command — the same on Linux, macOS and Windows (Docker Desktop / WSL):
+
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
+git clone https://github.com/Angel19cj/ARTEX.git
 cd ARTEX
+./run.sh
+```
+
+`run.sh` creates `.env` with freshly generated `POSTGRES_PASSWORD` and `ARTEX_RUNNER_TOKEN`,
+builds the panel, the runner and the two build-only images, starts everything, and prints the
+one-time setup token. It auto-detects Docker Desktop and layers `docker-compose.desktop.yml`
+for you, so the agent-isolation self-test keeps passing on macOS / Windows / WSL — **no extra
+`-f` flags to remember**. Re-run `./run.sh` any time (it is idempotent).
+
+Then open **http://localhost:8787** and paste the setup token at `/setup`. To let the agent
+actually think, add an LLM to `.env` — `ANTHROPIC_API_KEY`, an OpenAI-compatible endpoint, or a
+local Ollama — and re-run `./run.sh`.
+
+<details>
+<summary>Prefer to run the steps yourself?</summary>
+
+```bash
 cp .env.example .env            # set POSTGRES_PASSWORD, ARTEX_RUNNER_TOKEN (and optionally an LLM key)
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
 docker compose up -d            # starts PostgreSQL, the panel and the runner
+docker compose logs artex | grep "Setup token"
 ```
 
 The `artex-worker` and `artex-egress-proxy` images are build-only services: the runner
@@ -57,18 +77,12 @@ instantiates them per task from the Docker socket, and a plain `docker compose u
 does not build them, so the first task of a fresh install would fail with
 `No such image: artex-egress-proxy:local` (#900).
 
-Open **http://localhost:8787**. On the first visit `/setup` asks for the one-time setup token
-printed at startup:
+**On Docker Desktop for Windows or macOS** start with
+`docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d` instead — otherwise
+the `artex` container crash-loops on the isolation self-test. `./run.sh` does this automatically.
+See [Docker Desktop on Windows and macOS](#docker-desktop-on-windows-and-macos).
 
-```bash
-docker compose logs artex | grep "Setup token"
-```
-
-> **On Docker Desktop for Windows or macOS**, add the Desktop overlay so agent isolation holds:
-> run the two build commands above, then start with
-> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d`. Without it the
-> `artex` container crash-loops on the isolation self-test. See
-> [Docker Desktop on Windows and macOS](#docker-desktop-on-windows-and-macos).
+</details>
 
 > Multi-arch release images (`linux/amd64`, `linux/arm64`) are published to GitHub Container
 > Registry at `ghcr.io/baarai/artex`; `0.7.1` and later pull anonymously. For pulling the
@@ -84,23 +98,7 @@ adds a **governed MCP tool layer**, **Active Directory post-exploitation tooling
 **adaptive-evasion skill**, and several planner/observability refinements — all behind the same
 human-in-the-loop brakes.
 
-### Run it — a reviewer only needs these commands
-
-No code changes are required to run it. From a clone of this repository:
-
-```bash
-cp .env.example .env     # set POSTGRES_PASSWORD and ARTEX_RUNNER_TOKEN (any strong values);
-                         # add an LLM key only if you want the agent to actually think
-docker compose build artex artex-runner
-docker compose --profile build-only build artex-worker artex-egress-proxy
-docker compose up -d
-docker compose logs artex | grep "Setup token"   # copy the one-time token
-```
-
-Open **http://localhost:8787**, paste the setup token at `/setup`, done. The only required
-values are `POSTGRES_PASSWORD` and `ARTEX_RUNNER_TOKEN`; sensible defaults cover the rest. On
-Docker Desktop (macOS/Windows) add `-f docker-compose.yml -f docker-compose.desktop.yml` to the
-`up` command (see the Quick start note above).
+No code changes are required to run it — see the [Quick start](#quick-start) above (`./run.sh`).
 
 ### What changed, and why it improves things
 
@@ -142,7 +140,7 @@ ARTEX is built for **authorized** penetration testing and ships with brakes, and
   approvals and evidence are recorded, not hidden.
 
 This is the standard dual-use posture of an authorized red-team platform. Use it only on systems
-you own or are explicitly contracted to test; see [License and disclaimer](#license-and-disclaimer).
+you own or are explicitly contracted to test; see [License & responsible use](#license--responsible-use).
 
 ### How it compares to other autonomous pentest tools
 
