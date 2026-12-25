@@ -1,0 +1,106 @@
+# Example GitHub Actions workflow: run an authorized ARTEX assessment in CI and
+# gate the pipeline on its findings. This is a TEMPLATE to copy into
+# .github/workflows/ and adapt — it is kept here, under docs/examples/, so it
+# does not run as-is in this repository.
+#
+# It talks to an already-running ARTEX instance over its REST API. ARTEX stays
+# self-hosted; nothing here sends your data anywhere else. Only run it against a
+# target you are authorized to test — wire the scope to a company/asset you own.
+#
+# Required repository secrets:
+#   ARTEX_URL   base URL of your ARTEX instance, e.g. https://artex.internal
+#   ARTEX_USER  an ARTEX username
+#   ARTEX_PASS  that user's password
+# Optional repository variable:
+#   ARTEX_COMPANY_ID  numeric company id to scope + snapshot assets (recommended)
+
+name: ARTEX assessment
+on:
+  workflow_dispatch:
+    inputs:
+      goal:
+        description: "Assessment goal (authorized scope only)"
+        required: true
+        default: "Regression security pass against the staging target"
+
+permissions:
+  contents: read
+
+jobs:
+  artex:
+    runs-on: ubuntu-latest
+    env:
+      ARTEX_URL: ${{ secrets.ARTEX_URL }}
+      ARTEX_USER: ${{ secrets.ARTEX_USER }}
+      ARTEX_PASS: ${{ secrets.ARTEX_PASS }}
+      ARTEX_COMPANY_ID: ${{ vars.ARTEX_COMPANY_ID }}
+      GOAL: ${{ github.event.inputs.goal }}
+    steps:
+      - name: Authenticate
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -fsS -X POST "$ARTEX_URL/api/auth/login" \
+            -H 'Content-Type: application/json' \
+            --data "$(jq -nc --arg u "$ARTEX_USER" --arg p "$ARTEX_PASS" \
+              '{username:$u, password:$p}')" | jq -r .token)
+          test -n "$TOKEN" && test "$TOKEN" != null
+          echo "::add-mask::$TOKEN"
+          echo "TOKEN=$TOKEN" >> "$GITHUB_ENV"
+
+      - name: Create task
+        run: |
+          set -euo pipefail
+          # company_ids is optional; drop it for an unscoped run. turbo accepts
+          # the task's own approval prompts automatically so CI does not block —
+          # it does NOT widen target_gate, block rules or sandbox egress.
+          BODY=$(jq -nc --arg g "$GOAL" --arg c "${ARTEX_COMPANY_ID:-}" '
+            {description:"CI assessment", goal:$g, turbo:true}
+            + (if $c == "" then {} else {company_ids:[($c|tonumber)]} end)')
+          ID=$(curl -fsS -X POST "$ARTEX_URL/api/tasks" \
+            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+            --data "$BODY" | jq -r .id)
+          test -n "$ID" && test "$ID" != null
+          echo "TASK_ID=$ID" >> "$GITHUB_ENV"
+          echo "Created ARTEX task #$ID"
+
+      - name: Wait for completion
+        timeout-minutes: 60
+        run: |
+          set -euo pipefail
+          # Poll until the status leaves the active set. Adapt the active list to
+          # your build if your instance reports different labels.
+          while :; do
+            STATUS=$(curl -fsS -H "Authorization: Bearer $TOKEN" \
+              "$ARTEX_URL/api/tasks/$TASK_ID" | jq -r .status)
+            echo "status=$STATUS"
+            case "$STATUS" in
+              pending|queued|planning|running|paused) sleep 20 ;;
+              *) break ;;
+            esac
+          done
+
+      - name: Download report
+        run: |
+          set -euo pipefail
+          curl -fsS -H "Authorization: Bearer $TOKEN" \
+            "$ARTEX_URL/api/report?task=$TASK_ID" -o artex-report.md
+          echo "----- ARTEX report -----"; cat artex-report.md
+
+      - name: Upload report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: artex-report
+          path: artex-report.md
+
+      - name: Gate on severity
+        run: |
+          set -euo pipefail
+          # Simple heuristic: fail the build if the report names a Critical or
+          # High finding. Tune to your risk policy (e.g. allow High, block only
+          # Critical). The machine-readable per-task outcome is also available at
+          # GET /api/tasks/$TASK_ID/outcome if you prefer to gate on counts.
+          if grep -qiE '^\s*#{1,6}.*\b(Critical|High)\b' artex-report.md; then
+            echo "::error::ARTEX found Critical/High severity findings"
+            exit 1
+          fi
+          echo "No Critical/High findings — gate passed."

@@ -458,6 +458,9 @@ worker remains confined to the intent it claimed.
 - **Web search**: the agent's search tool uses Brave, Tavily or the opt-in Keenable backend,
   configured in **System → Settings** with the key encrypted at rest; search can also egress
   through its own proxy.
+- **CI/CD & observability**: drive an assessment from a pipeline over the REST API (ready-to-adapt
+  GitHub Actions workflow) and export OpenTelemetry traces to Grafana (Tempo) or Splunk through an
+  OTel Collector; see [`docs/integrations.md`](docs/integrations.md).
 - **Single binary**: the Next.js UI is embedded with `go:embed`; PostgreSQL is the only external
   dependency.
 
