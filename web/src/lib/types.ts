@@ -1446,6 +1446,21 @@ export interface MCPTool {
   risk_level?: "" | "allow" | "ask" | "deny"; // per-tool governance override; "" = inherit the server
 }
 
+// GET /api/mcp/catalog: recommended MCP servers (read-only metadata to prefill
+// the add form). suggested_risk_level is always "ask" or "deny", never "allow".
+export interface MCPCatalogEntry {
+  name: string;
+  description: string;
+  transport: "stdio" | "http";
+  command?: string;
+  args?: string[];
+  url?: string;
+  env?: Record<string, string>;
+  suggested_risk_level: "ask" | "deny";
+  homepage?: string;
+  notes?: string;
+}
+
 // ---- Skills ----
 // Fields align with the agentskills.io open specification.
 // description covers both "what the skill does" and "when to use it".

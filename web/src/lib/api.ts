@@ -73,6 +73,7 @@ import type {
   LLMRetryOverride,
   LLMRetryPolicy,
   LLMTask,
+  MCPCatalogEntry,
   MCPServer,
   MCPTool,
   MissingSkill,
@@ -1562,6 +1563,7 @@ export const api = {
   mcpServers: () => get<{ servers: MCPServer[] }>("/mcp").then((r) => arr(r.servers)),
   saveMcpServer: (m: Partial<MCPServer>) => post<{ id: number }>("/mcp", m),
   deleteMcpServer: (id: number) => del<{ deleted: number }>(`/mcp/${id}`),
+  mcpCatalog: () => get<MCPCatalogEntry[]>(`/mcp/catalog`),
   mcpTools: (id: number) => get<{ tools: MCPTool[] }>(`/mcp/${id}/tools`).then((r) => arr(r.tools)),
   setMcpToolRisk: (id: number, toolName: string, riskLevel: "" | "allow" | "ask" | "deny") =>
     post<{ updated: number }>(`/mcp/${id}/tools/risk`, { tool_name: toolName, risk_level: riskLevel }),

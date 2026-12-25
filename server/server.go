@@ -1131,6 +1131,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "POST /api/settings/python/detect", perm.Authenticated, s.pgDetectPython)
 	s.handle(mux, "POST /api/tools/{key}/reset", perm.Authenticated, s.pgResetTool)
 	// MCP CRUD
+	s.handle(mux, "GET /api/mcp/catalog", perm.Authenticated, s.pgMCPCatalog) // recommended MCP servers (read-only metadata to prefill the add form)
 	s.handle(mux, "GET /api/mcp", perm.Authenticated, s.pgListMCP)
 	s.handle(mux, "POST /api/mcp", perm.Authenticated, s.pgSaveMCP)
 	s.handle(mux, "DELETE /api/mcp/{id}", perm.Authenticated, s.pgDeleteMCP)

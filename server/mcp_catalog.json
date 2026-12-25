@@ -1,0 +1,63 @@
+[
+  {
+    "name": "filesystem",
+    "description": "Read and write files under an allowed directory. Scope it to a workspace path; never the whole host.",
+    "transport": "stdio",
+    "command": "npx",
+    "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/allowed/dir"],
+    "suggested_risk_level": "ask",
+    "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
+    "notes": "Edit the final arg to the directory you authorize. Writes are state-changing — keep at ask or deny."
+  },
+  {
+    "name": "fetch",
+    "description": "Fetch a URL and return its content as text/markdown for the agent to read.",
+    "transport": "stdio",
+    "command": "uvx",
+    "args": ["mcp-server-fetch"],
+    "suggested_risk_level": "ask",
+    "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+    "notes": "Outbound fetch — route through the task egress and keep in scope."
+  },
+  {
+    "name": "git",
+    "description": "Read a local Git repository: status, log, diff, show. Useful for codeaudit / patch-diff work.",
+    "transport": "stdio",
+    "command": "uvx",
+    "args": ["mcp-server-git", "--repository", "/path/to/repo"],
+    "suggested_risk_level": "ask",
+    "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/git",
+    "notes": "Point --repository at the repo you authorize."
+  },
+  {
+    "name": "sqlite",
+    "description": "Query a local SQLite database for data-exposure and schema review during an engagement.",
+    "transport": "stdio",
+    "command": "uvx",
+    "args": ["mcp-server-sqlite", "--db-path", "/path/to/db.sqlite"],
+    "suggested_risk_level": "ask",
+    "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/sqlite",
+    "notes": "Can run arbitrary SQL against the given DB — keep at ask."
+  },
+  {
+    "name": "github",
+    "description": "Read and act on GitHub repos/issues/PRs via the GitHub MCP server. Useful for cicd-pentest supply-chain review.",
+    "transport": "stdio",
+    "command": "npx",
+    "args": ["-y", "@modelcontextprotocol/server-github"],
+    "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "" },
+    "suggested_risk_level": "ask",
+    "homepage": "https://github.com/github/github-mcp-server",
+    "notes": "Set a least-privilege token in env. Write operations are state-changing — keep at ask or deny."
+  },
+  {
+    "name": "memory",
+    "description": "A simple knowledge-graph memory the agent can read and write across a run.",
+    "transport": "stdio",
+    "command": "npx",
+    "args": ["-y", "@modelcontextprotocol/server-memory"],
+    "suggested_risk_level": "ask",
+    "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
+    "notes": "Local-only state; still starts at ask so new tools are never auto-allowed."
+  }
+]
