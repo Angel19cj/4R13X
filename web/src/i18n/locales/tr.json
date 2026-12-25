@@ -1,4 +1,7 @@
 {
+  "Privacy gateway": "Gizlilik ağ geçidi",
+  "Mask target IPs sent to the model provider": "Model sağlayıcısına gönderilen hedef IP'lerini maskele",
+  "When on, target IP addresses in requests to the model provider are replaced with reversible tokens and restored in the response, so the provider sees fewer of the target's identifiers. A privacy aid, not a security boundary; applies to model providers built afterwards.": "Açıkken, model sağlayıcısına giden isteklerdeki hedef IP adresleri geri döndürülebilir belirteçlerle değiştirilir ve yanıtta geri yüklenir; böylece sağlayıcı hedefin daha az tanımlayıcısını görür. Bir gizlilik yardımcısıdır, güvenlik sınırı değildir; sonradan oluşturulan model sağlayıcılarına uygulanır.",
   "Stealth": "Gizli",
   "Low-and-slow: ~1 req every 2 s per host (burst 1), 1 in flight per host, 2 overall, jitter up to 250 ms, identical GETs of a task cached 120 s, up to 2 retries on 429/503. Quietest profile, for avoiding target saturation and detection.": "Yavaş ve sessiz: her host için ~2 sn'de 1 istek (burst 1), host başına 1 uçuşta, toplam 2, 250 ms'ye kadar jitter, bir görevin aynı GET'leri 120 sn önbelleğe alınır, 429/503'te en fazla 2 yeniden deneme. En sessiz profil, hedefi doyurmaktan ve tespit edilmekten kaçınmak için.",
   "Risk level (governance gate)": "Risk düzeyi (yönetişim geçidi)",

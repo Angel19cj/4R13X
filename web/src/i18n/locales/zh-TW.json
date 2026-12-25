@@ -1,4 +1,7 @@
 {
+  "Privacy gateway": "隱私閘道",
+  "Mask target IPs sent to the model provider": "遮蔽傳送給模型供應商的目標 IP",
+  "When on, target IP addresses in requests to the model provider are replaced with reversible tokens and restored in the response, so the provider sees fewer of the target's identifiers. A privacy aid, not a security boundary; applies to model providers built afterwards.": "開啟後，傳送給模型供應商的請求中的目標 IP 位址會以可逆權杖取代，並在回應中還原，使供應商看到的目標識別資訊更少。這是隱私輔助，而非安全邊界；對之後建立的模型供應商生效。",
   "Stealth": "隱密",
   "Low-and-slow: ~1 req every 2 s per host (burst 1), 1 in flight per host, 2 overall, jitter up to 250 ms, identical GETs of a task cached 120 s, up to 2 retries on 429/503. Quietest profile, for avoiding target saturation and detection.": "低速隱蔽：每主機約每 2 秒 1 個請求（突發 1），每主機 1 個在途，總共 2 個，抖動最多 250 毫秒，同一任務的相同 GET 快取 120 秒，429/503 最多重試 2 次。最安靜的設定檔，用於避免目標飽和與被偵測。",
   "Risk level (governance gate)": "風險級別（治理閘門）",

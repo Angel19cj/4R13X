@@ -2886,7 +2886,13 @@ func (s *Server) guardModelConfig(cfg agent.Config) agent.Config {
 	if u, err := url.Parse(proxy); proxy != "" && err == nil && (u.Scheme == "http" || u.Scheme == "https") {
 		proxyURL = u
 	}
-	cfg.HTTPTransport = &guardedModelTransport{guard: guard, base: s.modelTransport(guard, proxyURL), proxy: proxy, checkURL: checkURL}
+	var base http.RoundTripper = &guardedModelTransport{guard: guard, base: s.modelTransport(guard, proxyURL), proxy: proxy, checkURL: checkURL}
+	// Privacy gateway (default off): layer reversible target-IP masking over the
+	// guarded transport. Off = the guarded transport is used unchanged.
+	if s.m.pg.GetBool(settingPrivacyGateway, false) {
+		base = &privacyModelTransport{inner: base}
+	}
+	cfg.HTTPTransport = base
 	cfg.RedirectPolicy = sameOriginModelRedirects{guard: guard}
 	return cfg
 }

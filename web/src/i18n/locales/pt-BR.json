@@ -1,4 +1,7 @@
 {
+  "Privacy gateway": "Gateway de privacidade",
+  "Mask target IPs sent to the model provider": "Mascarar os IPs do alvo enviados ao provedor do modelo",
+  "When on, target IP addresses in requests to the model provider are replaced with reversible tokens and restored in the response, so the provider sees fewer of the target's identifiers. A privacy aid, not a security boundary; applies to model providers built afterwards.": "Quando ativo, os endereços IP do alvo nas requisições ao provedor do modelo são substituídos por tokens reversíveis e restaurados na resposta, de modo que o provedor vê menos identificadores do alvo. Um auxílio de privacidade, não uma fronteira de segurança; aplica-se aos provedores de modelo criados depois.",
   "Stealth": "Furtivo",
   "Low-and-slow: ~1 req every 2 s per host (burst 1), 1 in flight per host, 2 overall, jitter up to 250 ms, identical GETs of a task cached 120 s, up to 2 retries on 429/503. Quietest profile, for avoiding target saturation and detection.": "Lento e discreto: ~1 req a cada 2 s por host (burst 1), 1 em trânsito por host, 2 no total, jitter de até 250 ms, GETs idênticos de uma tarefa em cache por 120 s, até 2 novas tentativas em 429/503. O perfil mais silencioso, para evitar saturação do alvo e detecção.",
   "Risk level (governance gate)": "Nível de risco (controle de governança)",

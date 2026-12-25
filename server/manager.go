@@ -383,6 +383,10 @@ const (
 	// Target noise profile (off|stealth|quiet|balanced|aggressive). When stored it wins over
 	// ARTEX_NOISE_PROFILE, which stays the fallback; applied at startup and on PUT.
 	settingNoiseProfile = "noise_profile"
+	// Privacy gateway (default off): when on, target IP addresses in LLM
+	// requests are masked with reversible tokens and restored in responses,
+	// reducing what the model provider sees. A privacy aid, not a boundary.
+	settingPrivacyGateway = "privacy_gateway"
 	// settingTriageProfile names an llm_profiles row that serves the decision-model
 	// (/v1/systemone) contract: the triage client for closed-list judgements such as
 	// the duplicate check in report_finding. Empty or 0 = triage off (main model

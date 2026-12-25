@@ -4411,6 +4411,8 @@ func (s *Server) settingsPayload() map[string]any {
 		"notify_assets_max_shown":  limits.AssetsShown,
 		// Effective target noise profile (off by default): the stored setting, else ARTEX_NOISE_PROFILE.
 		"noise_profile": egress.CurrentProfile().Name,
+		// Privacy gateway (reversible masking of target IPs sent to the model provider); default off.
+		"privacy_gateway": s.m.pg.GetBool(settingPrivacyGateway, false),
 	}
 }
 
@@ -4494,6 +4496,8 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		notifySettingsPatch
 		// Target noise profile: off|stealth|quiet|balanced|aggressive; null = unchanged. Applies to the next request, no agent rebuild.
 		NoiseProfile *string `json:"noise_profile"`
+		// Privacy gateway switch (default off): reversible masking of target IPs sent to the model provider. Null = unchanged; applies to providers built afterwards.
+		PrivacyGateway *bool `json:"privacy_gateway"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, err.Error())
@@ -4593,6 +4597,14 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	if req.NoaCompaction != nil {
 		// The resolver is read per run; toggling takes effect immediately for runs started afterwards, no applyLLM rebuild needed.
 		if err := s.m.SetNoaCompaction(*req.NoaCompaction); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+	}
+	if req.PrivacyGateway != nil {
+		// Read when a provider's transport is built (guardModelConfig), so it
+		// applies to providers created afterwards.
+		if err := s.m.pg.SetBool(settingPrivacyGateway, *req.PrivacyGateway); err != nil {
 			writeErr(w, 500, err.Error())
 			return
 		}

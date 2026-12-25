@@ -1151,6 +1151,8 @@ export interface Settings {
   notify_assets_max_shown?: number; // asset names listed per finding, 0-50, default 3
   // Target noise profile; the stored setting wins over ARTEX_NOISE_PROFILE. Applies to the next request.
   noise_profile?: NoiseProfileName;
+  // Privacy gateway: reversible masking of target IPs sent to the model provider; default off.
+  privacy_gateway?: boolean;
 }
 
 export type NoiseProfileName = "off" | "stealth" | "quiet" | "balanced" | "aggressive";
