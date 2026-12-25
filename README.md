@@ -94,9 +94,12 @@ See [Docker Desktop on Windows and macOS](#docker-desktop-on-windows-and-macos).
 ## What this edition adds
 
 This is an improved fork of ARTEX. Everything upstream still works the same way; this edition
-adds a **governed MCP tool layer**, **Active Directory post-exploitation tooling**, an
-**adaptive-evasion skill**, and several planner/observability refinements — all behind the same
-human-in-the-loop brakes.
+adds a **governed MCP tool layer** (now with a curated server catalog), **Active Directory
+post-exploitation tooling**, a **multi-domain skill library** (Kubernetes, cloud, CI/CD,
+IoT/firmware, databases) with the **worker toolkit that actually runs it**, an
+**adaptive-evasion skill** and a governed **Stealth noise profile**, a default-off **privacy
+gateway** for model traffic, **CI/CD + observability integrations**, and several
+planner/observability/report refinements — all behind the same human-in-the-loop brakes.
 
 No code changes are required to run it — see the [Quick start](#quick-start) above (`./run.sh`).
 
@@ -110,13 +113,23 @@ No code changes are required to run it — see the [Quick start](#quick-start) a
 | **Planner memory & tracing** | The planner now recalls prior per-goal memory on the read path, and emits an `artex.planner.decision` OpenTelemetry span (opt-in). | Better continuity across a run and visibility into *why* the planner chose an intent. |
 | **Embedding autodetect** | Vector-memory embedding dimension is auto-detected (`ARTEX_EMBED_DIM=0`). | One less brittle setting to get wrong when swapping embedding models. |
 | **Air-gap** | Image-digest pinning documented for offline/air-gapped mirrors. | Reproducible, tamper-evident deployments. |
+| **Domain skill library** | Six gated skills — Kubernetes, cloud, CI/CD, IoT/firmware and database pentest, plus a **Stealth mode** — auto-discovered from `skills/`, each with hard scope/ROE gates, recommended tooling and explicit non-goals. | Methodology breadth on par with large "methodology-pack" projects, but as governed, executable skills rather than prompts. |
+| **Worker multi-domain toolkit** | The worker image now bakes `kubectl`, `trivy`, `trufflehog`, `prowler`, `ScoutSuite`, `binwalk` and DB clients (`psql`/`mysql`/`redis-cli`) via pinned, isolated installs — built and each binary executed in a throwaway container before commit. | The new skills are actually runnable, not aspirational. |
+| **Stealth noise profile** | A passive-first `stealth` egress profile (very low RPS, single-flight per host, jitter, anti-lockout) wired into the egress governor and the Settings UI. | Minimal-footprint assessments without ever disabling defenses or hiding ARTEX's own activity. |
+| **Privacy gateway** | A **default-off**, reversible tokenization gateway that masks target IPs in requests to the model provider and restores them in the streamed response. | Fewer target identifiers leave your network to a third-party model — a privacy aid, opt-in. |
+| **Curated MCP catalog** | A read-only catalog of recommended MCP servers (`GET /api/mcp/catalog`) and a *Recommended servers* card that prefills the add form; every suggestion starts at `ask`/`deny`. | Add governed tools fast without ever pre-authorizing them. |
+| **CI/CD & observability** | A ready-to-adapt GitHub Actions workflow drives an assessment over the REST API and gates on findings; OTLP traces export to Grafana (Tempo) or Splunk via an OTel Collector ([`docs/integrations.md`](docs/integrations.md)). | Fits ARTEX into a pipeline and your existing telemetry stack. |
+| **Richer reports** | The deliverable report now splits confirmed findings into **evidence-backed (verified)** vs **reported, not yet verified** in the summary. | Readers see proof strength at a glance. |
 
-**How it was verified.** The Go test suite passes (39 packages green; the governance chain has
-dedicated unit tests run against a real PostgreSQL — resolution, the gate fallback, the
-save/round-trip, and per-tool override preservation across re-discovery). The embedded UI passes
-`tsc --noEmit`, `biome` lint, and the i18n dictionary-parity check (the new strings are translated
-into all 8 shipped locales). The worker AD toolkit was built and each binary executed inside a
-throwaway container before the Dockerfile was committed.
+**How it was verified.** The Go test suite passes: the governance chain has dedicated unit tests
+run against a real PostgreSQL (resolution, the gate fallback, the save/round-trip, and per-tool
+override preservation across re-discovery), and the egress profiles, the privacy gateway (unit +
+streaming de-tokenization) and the report renderer each have their own tests. The embedded UI
+passes `tsc --noEmit`, `biome` lint, and the i18n dictionary-parity check (every new string is
+translated into all 8 shipped locales). Both worker toolkits — the AD tooling and the new
+multi-domain toolkit (`kubectl`/`trivy`/`trufflehog`/`prowler`/`ScoutSuite`/`binwalk` + DB
+clients) — were built and each binary executed inside a throwaway container before the Dockerfiles
+were committed.
 
 ### Why this is a defensive/authorized-testing tool, not malware
 
@@ -129,11 +142,13 @@ ARTEX is built for **authorized** penetration testing and ships with brakes, and
 - **Isolation.** Each task runs in its own Docker worker: non-root (uid/gid 10001), read-only
   rootfs, `cap_drop: ALL`, egress through a controlled proxy. The panel refuses to start if its
   isolation self-test fails.
-- **The offensive skills are gated, not open.** The AD, NetExec and evasion skills are explicitly
-  scoped to **in-scope targets under a rules-of-engagement**, require approval, and carry written
-  non-goals: they must **never disable or tamper with security controls, target the monitoring/SOC
-  plane, hide ARTEX's own activity, or cause denial-of-service / account lockout** (hence the
-  bounded retry budget). The evasion skill adapts *the attack*, it does not neuter the defense.
+- **The offensive skills are gated, not open.** The AD, NetExec, evasion, domain
+  (Kubernetes / cloud / CI-CD / IoT / database) and Stealth skills are explicitly scoped to
+  **in-scope targets under a rules-of-engagement**, require approval, and carry written non-goals:
+  they must **never disable or tamper with security controls, target the monitoring/SOC plane,
+  hide ARTEX's own activity, or cause denial-of-service / account lockout** (hence the bounded
+  retry budget). The evasion skill adapts *the attack*, it does not neuter the defense; the
+  Stealth profile lowers ARTEX's footprint but never hides its activity from the defender.
 - **No malware behaviors were added.** The changes add classification, approval and tracing. They
   introduce no command-and-control, no data exfiltration channel, no persistence/self-propagation,
   and no detection-evasion of the operator's own systems. Everything is auditable: decisions,
@@ -148,21 +163,24 @@ ARTEX's niche is **self-hosted, model-agnostic, evidence-first autonomy with gov
 A neutral feature view (verify current capabilities yourself — other projects evolve, and this is
 not affiliated with any of them):
 
-| Capability | ARTEX (this edition) | Agentic pentest frameworks (e.g. PentAGI) | MCP tool-runner kits (e.g. HexStrike-style) | Chat-assistant pentest tools (e.g. PentestGPT) |
-|---|---|---|---|---|
-| Self-hosted, single binary + Postgres | ✅ | Varies | Varies | Often SaaS/CLI |
-| Model-agnostic (Anthropic / OpenAI-compatible / local Ollama) | ✅ | Varies | ✅ (bring your own) | Varies |
-| Human-in-the-loop approvals & scope gates | ✅ first-class | Partial | Rare (runner trusts the model) | N/A (advisory only) |
-| Per-task container isolation (non-root, RO rootfs, cap-drop) | ✅ | Varies | Varies | N/A |
-| Autonomous planning | ✅ dual-graph (exploration + asset) | ✅ | ➖ (orchestration, not planning) | ➖ (suggests next steps) |
-| Governed MCP tool catalog with per-tool risk levels | ✅ | ➖ | Catalog yes, risk gating rare | ➖ |
-| Evidence-first output (not chat logs) | ✅ | Varies | ➖ | ➖ |
-| AD/Kerberos post-ex skills baked into the worker | ✅ | Varies | Add-your-own | ➖ |
+| Capability | ARTEX (this edition) | Methodology agent packs (e.g. Dark-Moon) | Agentic pentest frameworks (e.g. PentAGI) | MCP tool-runner kits (e.g. HexStrike-style) | Chat-assistant pentest tools (e.g. PentestGPT) |
+|---|---|---|---|---|---|
+| Self-hosted, single binary + Postgres | ✅ | ➖ (prompt/playbook packs, no runtime) | Varies | Varies | Often SaaS/CLI |
+| Model-agnostic (Anthropic / OpenAI-compatible / local Ollama) | ✅ | Tied to the host AI tool | Varies | ✅ (bring your own) | Varies |
+| Human-in-the-loop approvals & scope gates | ✅ first-class | ➖ (depends on the host tool) | Partial | Rare (runner trusts the model) | N/A (advisory only) |
+| Per-task container isolation (non-root, RO rootfs, cap-drop) | ✅ | ➖ (no runtime) | Varies | Varies | N/A |
+| Autonomous planning | ✅ dual-graph (exploration + asset) | ➖ (methodology guidance) | ✅ | ➖ (orchestration, not planning) | ➖ (suggests next steps) |
+| Governed MCP tool catalog with per-tool risk levels | ✅ | ➖ | ➖ | Catalog yes, risk gating rare | ➖ |
+| Evidence-first output (not chat logs) | ✅ | ➖ (report templates) | Varies | ➖ | ➖ |
+| Domain methodology breadth (K8s/cloud/CI-CD/IoT/DB/AD) | ✅ executable skill library | ✅ its core strength | Varies | Add-your-own | Partial (advice) |
+| AD/Kerberos post-ex skills baked into the worker | ✅ | Guidance only | Varies | Add-your-own | ➖ |
 
-Where tools like HexStrike focus on **breadth of callable tools** and assistants like PentestGPT
-focus on **advice**, ARTEX aims to be an autonomous operator that still **asks before it acts** and
-**keeps the evidence**. The governance layer this edition adds is the main differentiator: capability
-grows only as fast as an operator classifies it.
+Dark-Moon-style projects ship **breadth of methodology** as markdown agent packs you drive from a
+host AI tool; kits like HexStrike focus on **breadth of callable tools**; assistants like
+PentestGPT focus on **advice**. ARTEX aims to be an autonomous operator that still **asks before it
+acts** and **keeps the evidence** — and this edition now matches that methodology breadth as
+*governed, executable* skills. The governance layer is the main differentiator: capability grows
+only as fast as an operator classifies it.
 
 ---
 
