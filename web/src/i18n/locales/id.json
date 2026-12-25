@@ -1,4 +1,7 @@
 {
+  "Recommended servers": "Server yang direkomendasikan",
+  "Use": "Gunakan",
+  "Prefill the add form from a curated list. Nothing runs until you save and enable it, and every suggestion starts at ask or deny.": "Mengisi otomatis formulir penambahan dari daftar pilihan. Tidak ada yang berjalan sampai Anda menyimpan dan mengaktifkannya, dan setiap saran dimulai pada ask atau deny.",
   "Privacy gateway": "Gerbang privasi",
   "Mask target IPs sent to the model provider": "Samarkan IP target yang dikirim ke penyedia model",
   "When on, target IP addresses in requests to the model provider are replaced with reversible tokens and restored in the response, so the provider sees fewer of the target's identifiers. A privacy aid, not a security boundary; applies to model providers built afterwards.": "Saat aktif, alamat IP target dalam permintaan ke penyedia model diganti dengan token yang dapat dibalik dan dipulihkan dalam respons, sehingga penyedia melihat lebih sedikit pengenal target. Alat bantu privasi, bukan batas keamanan; berlaku untuk penyedia model yang dibuat setelahnya.",

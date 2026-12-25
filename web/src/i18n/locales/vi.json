@@ -1,4 +1,7 @@
 {
+  "Recommended servers": "Máy chủ được đề xuất",
+  "Use": "Dùng",
+  "Prefill the add form from a curated list. Nothing runs until you save and enable it, and every suggestion starts at ask or deny.": "Điền sẵn biểu mẫu thêm từ một danh sách được tuyển chọn. Không có gì chạy cho đến khi bạn lưu và bật nó, và mọi gợi ý đều bắt đầu ở ask hoặc deny.",
   "Privacy gateway": "Cổng riêng tư",
   "Mask target IPs sent to the model provider": "Che các IP mục tiêu gửi đến nhà cung cấp mô hình",
   "When on, target IP addresses in requests to the model provider are replaced with reversible tokens and restored in the response, so the provider sees fewer of the target's identifiers. A privacy aid, not a security boundary; applies to model providers built afterwards.": "Khi bật, các địa chỉ IP mục tiêu trong yêu cầu đến nhà cung cấp mô hình được thay bằng token có thể đảo ngược và được khôi phục trong phản hồi, nên nhà cung cấp thấy ít định danh của mục tiêu hơn. Đây là công cụ hỗ trợ quyền riêng tư, không phải ranh giới bảo mật; áp dụng cho các nhà cung cấp mô hình được tạo sau đó.",

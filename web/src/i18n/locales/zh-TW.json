@@ -1,4 +1,7 @@
 {
+  "Recommended servers": "推薦的伺服器",
+  "Use": "使用",
+  "Prefill the add form from a curated list. Nothing runs until you save and enable it, and every suggestion starts at ask or deny.": "從精選清單預先填入新增表單。在你儲存並啟用之前不會執行任何內容，且每項建議都以 ask 或 deny 起始。",
   "Privacy gateway": "隱私閘道",
   "Mask target IPs sent to the model provider": "遮蔽傳送給模型供應商的目標 IP",
   "When on, target IP addresses in requests to the model provider are replaced with reversible tokens and restored in the response, so the provider sees fewer of the target's identifiers. A privacy aid, not a security boundary; applies to model providers built afterwards.": "開啟後，傳送給模型供應商的請求中的目標 IP 位址會以可逆權杖取代，並在回應中還原，使供應商看到的目標識別資訊更少。這是隱私輔助，而非安全邊界；對之後建立的模型供應商生效。",

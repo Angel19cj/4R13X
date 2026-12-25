@@ -24,7 +24,7 @@ import { type ReadState, watchFreshRead } from "@/lib/query/fresh-read";
 import { queryKeys } from "@/lib/query/keys";
 import { retryToast, useReadState } from "@/lib/query/use-fresh-read";
 import { useQueryErrorToast } from "@/lib/query/use-query-error-toast";
-import type { MCPServer } from "@/lib/types";
+import type { MCPCatalogEntry, MCPServer } from "@/lib/types";
 
 import { type FormState, initialMCPPageState, type MCPEditorTab, mcpPageReducer } from "./_state/mcp-page.reducer";
 
@@ -40,6 +40,8 @@ export default function MCPPage() {
   useQueryErrorToast(agentsQuery, (message) => t("Load failed: {error}", { error: message }));
   const serversQuery = useQuery({ queryKey: queryKeys.mcpServers(), queryFn: api.mcpServers });
   const servers = serversQuery.data ?? [];
+  const catalogQuery = useQuery({ queryKey: ["mcp", "catalog"], queryFn: api.mcpCatalog });
+  const catalog = catalogQuery.data ?? [];
   const serversRead = useReadState(queryKeys.mcpServers());
   const serversFresh = serversRead.fresh;
   const visibilityQueries = useQueries({
@@ -141,6 +143,27 @@ export default function MCPPage() {
   function openAdd() {
     dispatch({ type: "newServerOpened" });
     if (draft.current) dispatch({ type: "formFieldChanged", patch: draft.current });
+  }
+
+  // Prefill the add form from a catalog entry. Opens add mode (editing null) so
+  // the operator reviews and saves it like any new server; nothing is created or
+  // run here, and the suggested risk (always ask/deny) is carried over.
+  function openFromCatalog(e: MCPCatalogEntry) {
+    dispatch({ type: "newServerOpened" });
+    dispatch({
+      type: "formFieldChanged",
+      patch: {
+        name: e.name,
+        transport: e.transport,
+        command: e.command ?? "",
+        args: (e.args ?? []).join(" "),
+        url: e.url ?? "",
+        env: envToText(e.env),
+        insecure: false,
+        timeoutSeconds: "",
+        riskLevel: e.suggested_risk_level,
+      },
+    });
   }
 
   function openEdit(s: MCPServer) {
@@ -567,6 +590,41 @@ export default function MCPPage() {
           </Card>
         ))}
       </div>
+
+      {catalog.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">{t("Recommended servers")}</CardTitle>
+            <p className="text-muted-foreground text-sm">
+              {t(
+                "Prefill the add form from a curated list. Nothing runs until you save and enable it, and every suggestion starts at ask or deny.",
+              )}
+            </p>
+          </CardHeader>
+          <CardContent className="flex flex-col divide-y">
+            {catalog.map((e) => (
+              <div key={e.name} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{e.name}</span>
+                    <Badge variant="outline" className="uppercase" lang="en">
+                      {e.transport}
+                    </Badge>
+                    <Badge variant="secondary" className="uppercase">
+                      {e.suggested_risk_level}
+                    </Badge>
+                  </div>
+                  <p className="text-muted-foreground mt-1 text-sm">{e.description}</p>
+                  {e.notes && <p className="text-muted-foreground mt-1 text-xs">{e.notes}</p>}
+                </div>
+                <Button size="sm" variant="outline" className="shrink-0" onClick={() => openFromCatalog(e)}>
+                  {t("Use")}
+                </Button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       <Sheet open={open} onOpenChange={(next) => dispatch({ type: "editorChanged", patch: { open: next } })}>
         <SheetContent side="right" className="w-full data-[side=right]:sm:max-w-lg">

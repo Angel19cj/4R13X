@@ -1,4 +1,7 @@
 {
+  "Recommended servers": "Serveurs recommandés",
+  "Use": "Utiliser",
+  "Prefill the add form from a curated list. Nothing runs until you save and enable it, and every suggestion starts at ask or deny.": "Préremplit le formulaire d'ajout à partir d'une liste sélectionnée. Rien ne s'exécute tant que vous ne l'enregistrez pas et ne l'activez pas, et chaque suggestion commence à ask ou deny.",
   "Privacy gateway": "Passerelle de confidentialité",
   "Mask target IPs sent to the model provider": "Masquer les IP de la cible envoyées au fournisseur du modèle",
   "When on, target IP addresses in requests to the model provider are replaced with reversible tokens and restored in the response, so the provider sees fewer of the target's identifiers. A privacy aid, not a security boundary; applies to model providers built afterwards.": "Lorsqu'elle est activée, les adresses IP de la cible dans les requêtes vers le fournisseur du modèle sont remplacées par des jetons réversibles et restaurées dans la réponse, de sorte que le fournisseur voit moins d'identifiants de la cible. Une aide à la confidentialité, pas une frontière de sécurité ; s'applique aux fournisseurs de modèle créés ensuite.",

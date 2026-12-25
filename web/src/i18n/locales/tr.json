@@ -1,4 +1,7 @@
 {
+  "Recommended servers": "Önerilen sunucular",
+  "Use": "Kullan",
+  "Prefill the add form from a curated list. Nothing runs until you save and enable it, and every suggestion starts at ask or deny.": "Ekleme formunu seçilmiş bir listeden önceden doldurur. Kaydedip etkinleştirene kadar hiçbir şey çalışmaz ve her öneri ask veya deny ile başlar.",
   "Privacy gateway": "Gizlilik ağ geçidi",
   "Mask target IPs sent to the model provider": "Model sağlayıcısına gönderilen hedef IP'lerini maskele",
   "When on, target IP addresses in requests to the model provider are replaced with reversible tokens and restored in the response, so the provider sees fewer of the target's identifiers. A privacy aid, not a security boundary; applies to model providers built afterwards.": "Açıkken, model sağlayıcısına giden isteklerdeki hedef IP adresleri geri döndürülebilir belirteçlerle değiştirilir ve yanıtta geri yüklenir; böylece sağlayıcı hedefin daha az tanımlayıcısını görür. Bir gizlilik yardımcısıdır, güvenlik sınırı değildir; sonradan oluşturulan model sağlayıcılarına uygulanır.",

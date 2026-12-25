@@ -1,4 +1,7 @@
 {
+  "Recommended servers": "Servidores recomendados",
+  "Use": "Usar",
+  "Prefill the add form from a curated list. Nothing runs until you save and enable it, and every suggestion starts at ask or deny.": "Preenche o formulário de adição a partir de uma lista curada. Nada é executado até você salvar e ativar, e cada sugestão começa em ask ou deny.",
   "Privacy gateway": "Gateway de privacidade",
   "Mask target IPs sent to the model provider": "Mascarar os IPs do alvo enviados ao provedor do modelo",
   "When on, target IP addresses in requests to the model provider are replaced with reversible tokens and restored in the response, so the provider sees fewer of the target's identifiers. A privacy aid, not a security boundary; applies to model providers built afterwards.": "Quando ativo, os endereços IP do alvo nas requisições ao provedor do modelo são substituídos por tokens reversíveis e restaurados na resposta, de modo que o provedor vê menos identificadores do alvo. Um auxílio de privacidade, não uma fronteira de segurança; aplica-se aos provedores de modelo criados depois.",
