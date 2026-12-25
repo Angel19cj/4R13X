@@ -83,10 +83,14 @@ func severityRank(s string) int {
 type findingCounts struct {
 	severity     [len(severities) + 1]int
 	verification map[string]int
+	verified     int // findings in a "verified" verification state (evidence-backed)
 }
 
 func (c *findingCounts) add(severity string, q Quality) {
 	c.severity[severityRank(severity)]++
+	if q.Verification == db.VerificationVerified {
+		c.verified++
+	}
 	if c.verification == nil {
 		c.verification = make(map[string]int)
 	}
@@ -176,6 +180,14 @@ func Markdown(in Input) string {
 	// summary
 	fmt.Fprintf(&b, "## Summary\n\n")
 	fmt.Fprintf(&b, "- Confirmed findings: **%d**\n", len(fs))
+	if len(fs) > 0 {
+		// Executive split by proof strength: a finding is evidence-backed only
+		// when its verification state is "verified"; everything else is reported
+		// but not independently confirmed. The per-finding assessment below gives
+		// the detail (PoE level, verification verdict, bound traffic).
+		fmt.Fprintf(&b, "- **Evidence-backed** (independently verified): **%d** · **Reported, not yet verified**: **%d**\n",
+			counts.verified, len(fs)-counts.verified)
+	}
 	if excluded > 0 {
 		fmt.Fprintf(&b, "- Left out after triage (false positive, duplicate or ignored): %d\n", excluded)
 	}
