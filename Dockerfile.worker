@@ -219,6 +219,67 @@ RUN chmod -R a+rX /opt/wordlists
 COPY skills/ /app/skills/
 RUN chmod -R a+rX /app/skills
 
+# --- Multi-domain skill toolkit -------------------------------------------
+# Tooling for the k8s-pentest, cloud-pentest, cicd-pentest, iot-firmware and
+# database-pentest skills. Python tools each get their OWN pipx venv (same
+# dependency-isolation reason as the AD toolkit above). Single-file release
+# binaries are fetched per TARGETARCH and verified against the vendor-published
+# SHA-256 before install. Appended last so the heavy layers above stay cached.
+ARG KUBECTL_VERSION=v1.38.0
+ARG TRIVY_VERSION=0.77.0
+ARG TRUFFLEHOG_VERSION=3.101.0
+ARG PROWLER_VERSION=5.55.0
+ARG SCOUTSUITE_VERSION=5.14.0
+
+# Database clients (database-pentest) + firmware extraction tooling
+# (iot-firmware: binwalk is the Debian 2.3.x python build, not the PyPI 2.1.0).
+# All arch-independent, from apt.
+RUN set -eux; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+      postgresql-client default-mysql-client redis-tools \
+      binwalk p7zip-full unzip cpio xz-utils; \
+    rm -rf /var/lib/apt/lists/*; \
+    command -v psql >/dev/null; { command -v mysql >/dev/null || command -v mariadb >/dev/null; }; \
+    command -v redis-cli >/dev/null; command -v binwalk >/dev/null
+
+# kubectl (k8s-pentest), trivy (image/IaC/secret scan) and trufflehog (secrets):
+# per-arch release binaries, each SHA-256 verified against the vendor checksum.
+RUN set -eux; \
+    case "${TARGETARCH}" in amd64) karch=amd64; tarch=Linux-64bit; harch=linux_amd64 ;; \
+                            arm64) karch=arm64; tarch=Linux-ARM64; harch=linux_arm64 ;; \
+                            *) echo "unsupported TARGETARCH=${TARGETARCH}"; exit 1 ;; esac; \
+    curl -fsSL -o /tmp/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${karch}/kubectl"; \
+    curl -fsSL -o /tmp/kubectl.sha256 "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${karch}/kubectl.sha256"; \
+    echo "$(cat /tmp/kubectl.sha256)  /tmp/kubectl" | sha256sum -c -; \
+    install -m 0755 /tmp/kubectl /usr/local/bin/kubectl; \
+    curl -fsSL -o /tmp/trivy.tgz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_${tarch}.tar.gz"; \
+    curl -fsSL -o /tmp/trivy.sums "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_checksums.txt"; \
+    awk -v f="trivy_${TRIVY_VERSION}_${tarch}.tar.gz" '$2==f{print $1"  /tmp/trivy.tgz"}' /tmp/trivy.sums | sha256sum -c -; \
+    tar -xzf /tmp/trivy.tgz -C /tmp trivy; install -m 0755 /tmp/trivy /usr/local/bin/trivy; \
+    curl -fsSL -o /tmp/th.tgz "https://github.com/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}/trufflehog_${TRUFFLEHOG_VERSION}_${harch}.tar.gz"; \
+    curl -fsSL -o /tmp/th.sums "https://github.com/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}/trufflehog_${TRUFFLEHOG_VERSION}_checksums.txt"; \
+    awk -v f="trufflehog_${TRUFFLEHOG_VERSION}_${harch}.tar.gz" '$2==f{print $1"  /tmp/th.tgz"}' /tmp/th.sums | sha256sum -c -; \
+    tar -xzf /tmp/th.tgz -C /tmp trufflehog; install -m 0755 /tmp/trufflehog /usr/local/bin/trufflehog; \
+    rm -f /tmp/kubectl* /tmp/trivy* /tmp/th*; \
+    kubectl version --client >/dev/null; trivy --version >/dev/null; trufflehog --version 2>/dev/null || true
+
+# Python tools, each isolated in its own pipx venv (prowler/scoutsuite for
+# cloud-pentest, binwalk for iot-firmware). Build-only tooling is purged after.
+ENV PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends python3-pip python3-venv pipx git; \
+    pipx install "prowler==${PROWLER_VERSION}"; \
+    pipx install "scoutsuite==${SCOUTSUITE_VERSION}"; \
+    apt-get purge -y pipx git python3-pip python3-venv; \
+    apt-get clean; \
+    rm -rf /var/lib/apt/lists/* /root/.cache; \
+    find / -xdev -perm /6000 -type f -exec chmod a-s {} +; \
+    command -v prowler >/dev/null; \
+    command -v scout >/dev/null
+
 USER 10001:10001
 WORKDIR /workspace
 ENV HOME=/home/exec \
