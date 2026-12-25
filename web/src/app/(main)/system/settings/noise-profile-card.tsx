@@ -20,6 +20,13 @@ import type { NoiseProfileName, NoiseStatus } from "@/lib/types";
 const profiles: { value: NoiseProfileName; label: string; limits: string }[] = [
   { value: "off", label: t("Off"), limits: t("Off: requests and their timing are unchanged, and nothing is counted.") },
   {
+    value: "stealth",
+    label: t("Stealth"),
+    limits: t(
+      "Low-and-slow: ~1 req every 2 s per host (burst 1), 1 in flight per host, 2 overall, jitter up to 250 ms, identical GETs of a task cached 120 s, up to 2 retries on 429/503. Quietest profile, for avoiding target saturation and detection.",
+    ),
+  },
+  {
     value: "quiet",
     label: t("Quiet"),
     limits: t(

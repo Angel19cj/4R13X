@@ -380,7 +380,7 @@ const (
 	// when on, the four agent kinds wired into the platform (planner/worker/main
 	// agent/chat) have context compaction taken over by noa, replacing the built-in compaction. Read once per run; toggling affects only runs started afterwards.
 	settingNoaCompaction = "noa_compaction"
-	// Target noise profile (off|quiet|balanced|aggressive). When stored it wins over
+	// Target noise profile (off|stealth|quiet|balanced|aggressive). When stored it wins over
 	// ARTEX_NOISE_PROFILE, which stays the fallback; applied at startup and on PUT.
 	settingNoiseProfile = "noise_profile"
 	// settingTriageProfile names an llm_profiles row that serves the decision-model

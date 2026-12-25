@@ -130,7 +130,7 @@ Follow the **finding-evidence** skill. For AD specifically:
 - Credential material (`/workspace/*.hashes`, cracked creds) stays in the workspace and the
   evidence store. Do not exfiltrate it and do not reuse it outside the authorized scope.
 
-## What does NOT belong here
+## What does NOT belong here UNLESS OTHERWISE INSTRUCTED
 
 - DCSync / NTDS extraction, Golden/Silver tickets, delegation abuse and lateral movement are
   **post-exploitation** and need their own explicit authorization and (for the loud impacket

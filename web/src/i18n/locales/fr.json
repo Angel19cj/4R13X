@@ -1,4 +1,6 @@
 {
+  "Stealth": "Furtif",
+  "Low-and-slow: ~1 req every 2 s per host (burst 1), 1 in flight per host, 2 overall, jitter up to 250 ms, identical GETs of a task cached 120 s, up to 2 retries on 429/503. Quietest profile, for avoiding target saturation and detection.": "Lent et discret : ~1 req toutes les 2 s par hôte (rafale 1), 1 en vol par hôte, 2 au total, jitter jusqu'à 250 ms, les GET identiques d'une tâche sont mis en cache 120 s, jusqu'à 2 tentatives sur 429/503. Le profil le plus discret, pour éviter la saturation de la cible et la détection.",
   "Risk level (governance gate)": "Niveau de risque (barrière de gouvernance)",
   "Unclassified (defaults to ask)": "Non classé (par défaut : demander)",
   "Allow — tools run without asking": "Autoriser — les outils s'exécutent sans demander",

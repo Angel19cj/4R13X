@@ -1,4 +1,6 @@
 {
+  "Stealth": "Gizli",
+  "Low-and-slow: ~1 req every 2 s per host (burst 1), 1 in flight per host, 2 overall, jitter up to 250 ms, identical GETs of a task cached 120 s, up to 2 retries on 429/503. Quietest profile, for avoiding target saturation and detection.": "Yavaş ve sessiz: her host için ~2 sn'de 1 istek (burst 1), host başına 1 uçuşta, toplam 2, 250 ms'ye kadar jitter, bir görevin aynı GET'leri 120 sn önbelleğe alınır, 429/503'te en fazla 2 yeniden deneme. En sessiz profil, hedefi doyurmaktan ve tespit edilmekten kaçınmak için.",
   "Risk level (governance gate)": "Risk düzeyi (yönetişim geçidi)",
   "Unclassified (defaults to ask)": "Sınıflandırılmamış (varsayılan: sor)",
   "Allow — tools run without asking": "İzin ver — araçlar sormadan çalışır",

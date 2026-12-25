@@ -1,4 +1,6 @@
 {
+  "Stealth": "Siluman",
+  "Low-and-slow: ~1 req every 2 s per host (burst 1), 1 in flight per host, 2 overall, jitter up to 250 ms, identical GETs of a task cached 120 s, up to 2 retries on 429/503. Quietest profile, for avoiding target saturation and detection.": "Lambat dan senyap: ~1 permintaan setiap 2 d per host (burst 1), 1 dalam proses per host, 2 total, jitter hingga 250 md, GET identik dari satu tugas di-cache 120 d, hingga 2 percobaan ulang pada 429/503. Profil paling senyap, untuk menghindari saturasi target dan deteksi.",
   "Risk level (governance gate)": "Tingkat risiko (gerbang tata kelola)",
   "Unclassified (defaults to ask)": "Belum diklasifikasikan (default: tanya)",
   "Allow — tools run without asking": "Izinkan — alat berjalan tanpa bertanya",

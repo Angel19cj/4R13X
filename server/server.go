@@ -4492,7 +4492,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		// Experimental: noa context compaction switch (default off); read per run, applies to runs started afterwards, no agent rebuild needed.
 		NoaCompaction *bool `json:"noa_compaction"`
 		notifySettingsPatch
-		// Target noise profile: off|quiet|balanced|aggressive; null = unchanged. Applies to the next request, no agent rebuild.
+		// Target noise profile: off|stealth|quiet|balanced|aggressive; null = unchanged. Applies to the next request, no agent rebuild.
 		NoiseProfile *string `json:"noise_profile"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -4523,7 +4523,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	if req.NoiseProfile != nil {
 		var ok bool
 		if noise, ok = egress.ProfileByName(*req.NoiseProfile); !ok {
-			writeErr(w, 400, "noise_profile must be off, quiet, balanced or aggressive")
+			writeErr(w, 400, "noise_profile must be off, stealth, quiet, balanced or aggressive")
 			return
 		}
 		if err := s.m.pg.SetSetting(settingNoiseProfile, noise.Name); err != nil {

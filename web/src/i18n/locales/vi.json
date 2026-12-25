@@ -1,4 +1,6 @@
 {
+  "Stealth": "Ẩn mình",
+  "Low-and-slow: ~1 req every 2 s per host (burst 1), 1 in flight per host, 2 overall, jitter up to 250 ms, identical GETs of a task cached 120 s, up to 2 retries on 429/503. Quietest profile, for avoiding target saturation and detection.": "Chậm và êm: ~1 yêu cầu mỗi 2 s trên mỗi host (burst 1), 1 đang xử lý trên mỗi host, 2 tổng cộng, jitter tối đa 250 ms, các GET giống nhau của một tác vụ được lưu cache 120 s, tối đa 2 lần thử lại khi 429/503. Hồ sơ yên tĩnh nhất, để tránh làm quá tải mục tiêu và bị phát hiện.",
   "Risk level (governance gate)": "Mức rủi ro (cổng quản trị)",
   "Unclassified (defaults to ask)": "Chưa phân loại (mặc định: hỏi)",
   "Allow — tools run without asking": "Cho phép — công cụ chạy mà không cần hỏi",
