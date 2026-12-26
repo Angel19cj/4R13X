@@ -450,6 +450,15 @@ var builtinSkillVisibility = map[string][]string{
 	"api-recon":       {"pentest", "worker"},
 	"android-surface": {"pentest", "worker"},
 	"android-device":  {"pentest", "worker"},
+	// Multi-domain skill library (this edition): visible to the executing agents
+	// by default. Being visible only means the agent may load the methodology;
+	// each skill still gates execution behind its own scope/ROE/approval rules.
+	"k8s-pentest":      {"pentest", "worker"},
+	"cloud-pentest":    {"pentest", "worker"},
+	"cicd-pentest":     {"pentest", "worker"},
+	"iot-firmware":     {"pentest", "worker"},
+	"database-pentest": {"pentest", "worker"},
+	"stealth-mode":     {"pentest", "worker"},
 }
 
 // seedBuiltinSkillVisibility binds the shipped built-in skills to their default

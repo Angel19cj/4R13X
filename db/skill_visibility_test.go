@@ -173,6 +173,26 @@ func TestBuiltinSkillVisibilityIncludesAndroidDevice(t *testing.T) {
 	}
 }
 
+// The multi-domain skill library must be visible to the executing agents by
+// default, or the skills this edition ships load on disk but no agent can use
+// them. Visibility only grants knowledge of the methodology; each skill still
+// gates execution behind its own scope/ROE/approval rules.
+func TestBuiltinSkillVisibilityIncludesDomainLibrary(t *testing.T) {
+	for _, skill := range []string{
+		"k8s-pentest", "cloud-pentest", "cicd-pentest", "iot-firmware", "database-pentest", "stealth-mode",
+	} {
+		agents, ok := builtinSkillVisibility[skill]
+		if !ok {
+			t.Fatalf("builtinSkillVisibility missing %s: %v", skill, builtinSkillVisibility)
+		}
+		for _, want := range []string{"pentest", "worker"} {
+			if !slices.Contains(agents, want) {
+				t.Fatalf("builtinSkillVisibility[%s] = %v, want %q", skill, agents, want)
+			}
+		}
+	}
+}
+
 func TestAndroidSurfaceSkillVisibilitySeedAndToggleOff(t *testing.T) {
 	testSkillVisibilitySeedAndToggleOff(t, "android-surface")
 }
