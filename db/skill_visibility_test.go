@@ -173,21 +173,28 @@ func TestBuiltinSkillVisibilityIncludesAndroidDevice(t *testing.T) {
 	}
 }
 
-// The multi-domain skill library must be visible to the executing agents by
-// default, or the skills this edition ships load on disk but no agent can use
-// them. Visibility only grants knowledge of the methodology; each skill still
-// gates execution behind its own scope/ROE/approval rules.
-func TestBuiltinSkillVisibilityIncludesDomainLibrary(t *testing.T) {
+// This edition ships the FULL methodology library visible to the executing
+// agents by default, so every shipped skill is available on demand regardless of
+// the engagement. Visibility only grants knowledge of the methodology; each skill
+// still gates execution behind its own scope/ROE/approval rules. This pins the
+// whole set so a forgotten binding (a shipped skill no agent can see) is caught.
+func TestBuiltinSkillVisibilityCoversShippedLibrary(t *testing.T) {
 	for _, skill := range []string{
-		"k8s-pentest", "cloud-pentest", "cicd-pentest", "iot-firmware", "database-pentest", "stealth-mode",
+		"api-recon", "bbot-recon", "nuclei-scan", "scopesentry", "android-surface", "android-device",
+		"k8s-pentest", "cloud-pentest", "cicd-pentest", "iot-firmware", "database-pentest",
+		"ad-kerberos", "ad-postex", "netexec",
+		"api-security", "ai-app-security",
+		"codeaudit", "patch-diff", "gsc-sast", "third-party-code-review", "ghidra", "edr-bypass-re", "rea",
+		"adaptive-evasion", "stealth-mode", "finding-evidence", "playwright-cli",
 	} {
 		agents, ok := builtinSkillVisibility[skill]
 		if !ok {
-			t.Fatalf("builtinSkillVisibility missing %s: %v", skill, builtinSkillVisibility)
+			t.Errorf("builtinSkillVisibility missing %s", skill)
+			continue
 		}
 		for _, want := range []string{"pentest", "worker"} {
 			if !slices.Contains(agents, want) {
-				t.Fatalf("builtinSkillVisibility[%s] = %v, want %q", skill, agents, want)
+				t.Errorf("builtinSkillVisibility[%s] = %v, want %q", skill, agents, want)
 			}
 		}
 	}

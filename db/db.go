@@ -442,23 +442,53 @@ ON CONFLICT DO NOTHING`, r.kind, r.pattern, r.note); err != nil {
 // builtinSkillVisibility maps a shipped skill's directory name → the built-in
 // agent keys that should see it by default. The skill FILES themselves live on the
 // filesystem (SkillDir, loaded by norma at runtime); DB only carries this visibility
-// binding. Skills omitted here (e.g. playwright-cli, scopesentry) ship invisible by
-// default — the user turns them on per-agent when needed. scopesentry additionally
-// declares `mcps: ScopeSentry`, which only takes effect once it's made visible and
-// that MCP is enabled/configured.
+// binding.
+//
+// This edition ships the FULL methodology library visible to the executing
+// agents (pentest, worker) by default, so the agent has every method available
+// on demand regardless of the engagement. Visibility is the menu only: a skill's
+// content loads when the task matches it, and each skill still gates execution
+// behind its own scope/ROE/approval rules — it is NOT an authorization to act.
+// A later per-agent toggle-off is preserved (seed is insert-if-absent).
+//
+// A few skills need extra infrastructure to actually run (they stay harmless and
+// simply do nothing until it is present): ghidra needs the Ghidra sidecar;
+// scopesentry and rea declare an MCP that must be enabled/configured;
+// playwright-cli needs the browser MCP.
 var builtinSkillVisibility = map[string][]string{
+	// Recon & attack surface
 	"api-recon":       {"pentest", "worker"},
+	"bbot-recon":      {"pentest", "worker"},
+	"nuclei-scan":     {"pentest", "worker"},
+	"scopesentry":     {"pentest", "worker"},
 	"android-surface": {"pentest", "worker"},
 	"android-device":  {"pentest", "worker"},
-	// Multi-domain skill library (this edition): visible to the executing agents
-	// by default. Being visible only means the agent may load the methodology;
-	// each skill still gates execution behind its own scope/ROE/approval rules.
+	// Multi-domain exploitation (this edition)
 	"k8s-pentest":      {"pentest", "worker"},
 	"cloud-pentest":    {"pentest", "worker"},
 	"cicd-pentest":     {"pentest", "worker"},
 	"iot-firmware":     {"pentest", "worker"},
 	"database-pentest": {"pentest", "worker"},
+	// Active Directory / internal
+	"ad-kerberos": {"pentest", "worker"},
+	"ad-postex":   {"pentest", "worker"},
+	"netexec":     {"pentest", "worker"},
+	// App / API / AI security
+	"api-security":    {"pentest", "worker"},
+	"ai-app-security": {"pentest", "worker"},
+	// Code review & reverse engineering
+	"codeaudit":               {"pentest", "worker"},
+	"patch-diff":              {"pentest", "worker"},
+	"gsc-sast":                {"pentest", "worker"},
+	"third-party-code-review": {"pentest", "worker"},
+	"ghidra":                  {"pentest", "worker"},
+	"edr-bypass-re":           {"pentest", "worker"},
+	"rea":                     {"pentest", "worker"},
+	// Workflow, evasion, evidence, automation
+	"adaptive-evasion": {"pentest", "worker"},
 	"stealth-mode":     {"pentest", "worker"},
+	"finding-evidence": {"pentest", "worker"},
+	"playwright-cli":   {"pentest", "worker"},
 }
 
 // seedBuiltinSkillVisibility binds the shipped built-in skills to their default
