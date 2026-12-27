@@ -19,6 +19,7 @@ import {
 import { toast } from "sonner";
 
 import { AssetDslSearch } from "@/components/asset-dsl-search";
+import { ImportSurfaceDialog } from "@/components/import-surface-dialog";
 import { ScopeTextEditor } from "@/components/scope-text-editor";
 import {
   AlertDialog,
@@ -300,6 +301,7 @@ export default function AssetsPage() {
           <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
             <RefreshCwIcon className={cn("size-4", loading && "animate-spin")} /> {t("Refresh")}
           </Button>
+          <ImportSurfaceDialog onImported={refresh} />
           <CompanyDialog onSaved={refresh} />
         </div>
       </div>

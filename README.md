@@ -61,6 +61,10 @@ Then open **http://localhost:8787** and paste the setup token at `/setup`. To le
 actually think, add an LLM to `.env` — `ANTHROPIC_API_KEY`, an OpenAI-compatible endpoint, or a
 local Ollama — and re-run `./run.sh`.
 
+**Want a finding in 5 minutes?** Follow [demo/README.md](demo/README.md): it starts a safe,
+loopback-only vulnerable target (OWASP Juice Shop) and runs your first scan against it with
+`scripts/first-scan.sh`.
+
 <details>
 <summary>Prefer to run the steps yourself?</summary>
 
@@ -99,7 +103,11 @@ post-exploitation tooling**, a **multi-domain skill library** (Kubernetes, cloud
 IoT/firmware, databases) with the **worker toolkit that actually runs it**, an
 **adaptive-evasion skill** and a governed **Stealth noise profile**, a default-off **privacy
 gateway** for model traffic, **CI/CD + observability integrations**, and several
-planner/observability/report refinements — all behind the same human-in-the-loop brakes.
+planner/observability/report refinements. The latest update adds **direct target ingestion**
+(OpenAPI/Postman/repo-zip → asset graph), **ARTEX as a GitHub PR gate** (diff-scoped, SARIF,
+fail-on), a gated **auto-remediation** skill, **compliance mapping** (SOC 2/ISO 27001/PCI), a
+broad **LLM provider router**, a **5-minute demo onboarding**, and a **reproducible benchmark** —
+all behind the same human-in-the-loop brakes.
 
 No code changes are required to run it — see the [Quick start](#quick-start) above (`./run.sh`).
 
@@ -130,6 +138,23 @@ translated into all 8 shipped locales). Both worker toolkits — the AD tooling 
 multi-domain toolkit (`kubectl`/`trivy`/`trufflehog`/`prowler`/`ScoutSuite`/`binwalk` + DB
 clients) — were built and each binary executed inside a throwaway container before the Dockerfiles
 were committed.
+
+### Point-and-run, CI, and enterprise reporting (latest update)
+
+This update lowers the friction from *"configure scope"* to *"point and run"*, and adds the
+pieces a team needs to put ARTEX in a pipeline — all behind the same governance moat (nothing
+auto-scoped, free text kept inert, file access confined, HITL approval, egress governor). See
+[`docs/STRIX-GAP-IMPLEMENTATION.md`](docs/STRIX-GAP-IMPLEMENTATION.md) for the design notes.
+
+| Area | Change | Why it helps |
+|------|--------|--------------|
+| **Direct target ingestion** | Seed the asset graph straight from an **OpenAPI/Swagger** spec, a **Postman** collection, a directory, or a **`.zip` of a codebase** — via the Assets-page *Import surface* dialog, `POST /api/assets/import-surface`, or the agent's `ingest_surface` tool (confined directory walk). | Start from your real API surface in seconds instead of hand-entering it. Only typed structure (servers/paths/methods/params) is read; prose is ignored and nothing is auto-scoped. |
+| **ARTEX as a PR gate** | A composite **GitHub Action** ([`action.yml`](action.yml)) runs a scan **scoped to a PR's changed files** (`diff-scope`), uploads findings as **SARIF** (inline annotations), and **fails the check** on a severity threshold. `GET /api/report?format=sarif\|gate`. | Put ARTEX in CI the way a team expects. With no human in CI, the HITL gate is replaced by scope + deny-list + budgets, not removed. |
+| **Governed auto-remediation** | A gated **`autofix`** skill: for a confirmed, evidence-backed finding it proposes a *minimal* patch on an ephemeral branch and a **reviewed PR** — validated (build + tests + the original PoC no longer triggers) before it's offered. | Closes the found→fixed loop **without** the "autofix with no brakes" risk: ARTEX never merges, never pushes to a protected branch, and never hot-patches a live target. |
+| **Compliance mapping** | The report can map every finding to **OWASP Top 10 / CWE / SOC 2 / ISO 27001 / PCI DSS** controls, with a per-framework roll-up (opt-in via `?compliance=1`). | The enterprise framing — read a pentest against the frameworks an auditor uses. |
+| **LLM provider breadth** | A `provider/model` **alias router** (OpenRouter, DeepSeek, Groq, Together, Fireworks, xAI, Mistral, Google, Ollama, …) resolves credentials + endpoint from one string, over the existing privacy-gateway path. See [`docs/llm-providers.md`](docs/llm-providers.md). | Switch providers by editing one string; the gateway still masks target IPs. |
+| **5-minute onboarding** | A safe, loopback-only **demo target** ([`demo/`](demo/), OWASP Juice Shop) plus `scripts/first-scan.sh`: zero to a real finding without pointing ARTEX at anything unauthorized. | New users see a finding fast, against something they fully control. |
+| **Reproducible benchmark** | A re-runnable suite ([`benchmarks/`](benchmarks/)) over known-vulnerable targets that records raw results and **does not self-grade** — valid/false-positive scoring is left to a human reviewer, with honesty rules (publish raw, no cherry-picking, pin digests). | Credibility you can re-run, not an unverifiable headline number. |
 
 ### Why this is a defensive/authorized-testing tool, not malware
 

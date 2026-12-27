@@ -1,0 +1,26 @@
+# A safe, self-contained demo target for trying ARTEX end to end.
+#
+# It runs OWASP Juice Shop — the canonical *intentionally* vulnerable web app,
+# built for training — bound to loopback only (127.0.0.1), on its own network.
+# Nothing here is a real system; it exists so a new user gets a real finding in
+# minutes without pointing ARTEX at anything they are not authorized to test.
+#
+#   docker compose -f demo/docker-compose.demo.yml up -d
+#   # target is now at http://127.0.0.1:3000  (authorize this in your task scope)
+#   docker compose -f demo/docker-compose.demo.yml down
+#
+# Never expose this on a routable interface: it is deliberately insecure.
+services:
+  demo-target:
+    image: bkimminich/juice-shop:latest
+    container_name: artex-demo-target
+    # Loopback only. Do NOT change to 0.0.0.0 — this app is vulnerable by design.
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+    networks:
+      - artex-demo
+
+networks:
+  artex-demo:
+    driver: bridge

@@ -186,6 +186,7 @@ func TestBuiltinSkillVisibilityCoversShippedLibrary(t *testing.T) {
 		"api-security", "ai-app-security",
 		"codeaudit", "patch-diff", "gsc-sast", "third-party-code-review", "ghidra", "edr-bypass-re", "rea",
 		"adaptive-evasion", "stealth-mode", "finding-evidence", "playwright-cli",
+		"autofix",
 	} {
 		agents, ok := builtinSkillVisibility[skill]
 		if !ok {

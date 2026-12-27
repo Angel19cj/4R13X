@@ -988,6 +988,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/assets", perm.Authenticated, s.listAssets)
 	s.handle(mux, "GET /api/assets/counts", perm.Authenticated, s.assetCounts)
 	s.handle(mux, "POST /api/assets", perm.Authenticated, s.insertAssets)
+	s.handle(mux, "POST /api/assets/import-surface", perm.Authenticated, s.importSurface)
 	s.handle(mux, "DELETE /api/assets", perm.Authenticated, s.deleteAssets)
 
 	// company system
@@ -5273,11 +5274,31 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	md := report.Markdown(report.Input{
+	// Opt-in enterprise framing: ?compliance=1 appends the SOC 2 / ISO 27001 /
+	// PCI DSS / OWASP / CWE mapping section after the findings.
+	compliance := r.URL.Query().Get("compliance")
+	in := report.Input{
 		Title: t.Description, Goal: t.Goal, GeneratedAt: time.Now(),
 		AssetCounts: counts, Findings: findings, Coverage: ledger,
-		Quality: quality,
-	})
+		Quality:           quality,
+		IncludeCompliance: compliance == "1" || compliance == "true",
+	}
+
+	// Machine-readable outputs for CI (gap #2). ?format=sarif gives SARIF 2.1.0
+	// for inline PR annotations; ?format=gate gives the fail-on gate verdict
+	// (?fail_on=<severity>) so a workflow can set its exit code. Default: Markdown.
+	switch r.URL.Query().Get("format") {
+	case "sarif":
+		w.Header().Set("Content-Type", "application/sarif+json; charset=utf-8")
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte(report.SARIF(in)))
+		return
+	case "gate":
+		writeJSON(w, 200, report.Gate(in, r.URL.Query().Get("fail_on")))
+		return
+	}
+
+	md := report.Markdown(in)
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.WriteHeader(200)
 	_, _ = w.Write([]byte(md))

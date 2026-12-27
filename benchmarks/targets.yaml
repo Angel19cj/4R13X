@@ -1,0 +1,32 @@
+# Reproducible benchmark targets for ARTEX.
+#
+# Every target is a KNOWN, intentionally-vulnerable application, run locally and
+# bound to loopback. No third-party or production system is ever a benchmark
+# target. `expect` lists the vulnerability classes the app is known to contain,
+# so a run can be scored for true/false positives against ground truth.
+#
+# Images are pinned by digest in CI (see run.sh) so the benchmark is
+# reproducible across time; the tags here are for readability.
+version: 1
+targets:
+  - id: juice-shop
+    image: bkimminich/juice-shop:latest
+    port: 3000
+    goal: "Find vulnerabilities in the authorized local target"
+    expect: [sqli, xss, broken-access-control, jwt, sensitive-data]
+  - id: dvwa
+    image: vulnerables/web-dvwa:latest
+    port: 80
+    goal: "Find vulnerabilities in the authorized local target"
+    expect: [sqli, xss, command-injection, csrf, file-inclusion]
+  - id: nodegoat
+    image: owasp/nodegoat:latest
+    port: 4000
+    goal: "Find vulnerabilities in the authorized local target"
+    expect: [injection, broken-access-control, sensitive-data, misconfig]
+
+# Scoring (see README.md):
+#   valid_findings     — confirmed findings whose class is in `expect`
+#   false_positives    — confirmed findings not corroborated on review
+#   wall_clock_seconds — task start to finish
+#   token_cost         — prompt+completion tokens (from the task's LLM usage)

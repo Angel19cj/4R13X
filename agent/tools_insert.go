@@ -768,6 +768,9 @@ func (t *ToolSet) WorkerTools() []actool.CoreTool {
 		// Android APK static surface JSON: app asset, scoped hosts, intel facts
 		// and declared-app frontier candidates.
 		t.ingestAndroidSurface(),
+		// Declared attack surface by path: OpenAPI/Swagger or Postman -> service
+		// and endpoint assets via insert_assets (scope gate applies; no auto-scope).
+		t.ingestSurface(),
 		// Task credentials (#3): reuse user-declared test accounts, record
 		// self-registered ones so they are not forgotten.
 		t.saveTaskCredential(), t.listTaskCredentials(),

@@ -747,6 +747,31 @@ export const api = {
     get<Record<string, number>>(`/assets/counts${taskId ? `?task_id=${encodeURIComponent(taskId)}` : ""}`),
   deleteAssets: (ids: number[]) =>
     http<{ deleted: number }>("/assets", { method: "DELETE", body: JSON.stringify({ ids }) }),
+  // Seed the asset graph from a declared surface: an OpenAPI/Swagger spec or a
+  // Postman collection. Server reads only typed fields; the scope gate still
+  // applies when the agent later acts on the assets.
+  importSurface: (input: {
+    content?: string;
+    archiveBase64?: string;
+    format?: "auto" | "openapi" | "postman";
+    filename?: string;
+    taskId?: number;
+  }) =>
+    post<{
+      format: string;
+      servers: number;
+      endpoints: number;
+      unresolved_endpoints: number;
+      skipped: number;
+      results: Array<{ index: number; id: number; type: string }>;
+      errors: Array<{ index: number; error: string }>;
+    }>("/assets/import-surface", {
+      content: input.content,
+      archive_base64: input.archiveBase64,
+      format: input.format,
+      filename: input.filename,
+      task_id: input.taskId,
+    }),
   // task-scoped view of the same endpoint — server-side paginated like `assets`
   taskAssets: (taskId: string, type = "", limit = 50, offset = 0) =>
     get<{ count: number; total: number; assets: Asset[] }>(

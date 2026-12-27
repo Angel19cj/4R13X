@@ -1,0 +1,102 @@
+name: "ARTEX PR gate"
+description: >
+  Run ARTEX against a pull request — scoped to the changed files — and fail the
+  check when findings reach a severity threshold, uploading results as SARIF for
+  inline PR annotations. Reuses the published ARTEX server image and its HTTP
+  API; the server's scope, deny-list and token budgets are the guardrails that
+  stand in for the human approval a CI run cannot provide.
+author: "ARTEX"
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  image:
+    description: "ARTEX server image to run."
+    default: "ghcr.io/angel19cj/artex:latest"
+  username:
+    description: "ARTEX operator username."
+    required: true
+  password:
+    description: "ARTEX operator password. Pass a repo secret — never inline."
+    required: true
+  goal:
+    description: "Task goal for the scan."
+    default: "Read-only attack-surface review of the changed files"
+  fail-on:
+    description: "Severity that fails the check: critical | high | medium | low."
+    default: "high"
+  diff-scope:
+    description: >
+      When true, scan only the files changed in the PR (git diff
+      base..head), instead of the whole checkout.
+    default: "true"
+  base-ref:
+    description: "Base ref for the diff (defaults to the PR base, else HEAD~1)."
+    default: ""
+  sarif-file:
+    description: "Path to write the SARIF result to."
+    default: "artex.sarif"
+  timeout-seconds:
+    description: "How long to wait for the scan to finish."
+    default: "1800"
+
+outputs:
+  sarif-file:
+    description: "Path of the SARIF file produced."
+    value: ${{ steps.scan.outputs.sarif-file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Start ARTEX server
+      shell: bash
+      run: |
+        docker run -d --name artex-ci -p 127.0.0.1:8787:8787 \
+          -e ARTEX_CI=1 "${{ inputs.image }}"
+        for i in $(seq 1 60); do
+          curl -fsS http://127.0.0.1:8787/api/auth/status >/dev/null 2>&1 && break
+          sleep 2
+        done
+
+    - name: Build target zip (diff-scoped)
+      shell: bash
+      id: pack
+      run: |
+        base="${{ inputs.base-ref }}"
+        [[ -z "$base" ]] && base="${{ github.event.pull_request.base.sha }}"
+        [[ -z "$base" ]] && base="HEAD~1"
+        if [[ "${{ inputs.diff-scope }}" == "true" ]]; then
+          git diff --name-only "$base"...HEAD > changed.txt || git diff --name-only HEAD~1 > changed.txt
+          paste -sd, changed.txt > changed.csv || true
+          echo "only-paths=$(cat changed.csv)" >> "$GITHUB_OUTPUT"
+        fi
+        git archive --format=zip -o target.zip HEAD
+
+    - name: Run ARTEX and gate
+      id: scan
+      shell: bash
+      env:
+        ARTEX_URL: http://127.0.0.1:8787
+        ARTEX_USER: ${{ inputs.username }}
+        ARTEX_PASSWORD: ${{ inputs.password }}
+        ARTEX_GOAL: ${{ inputs.goal }}
+        ARTEX_FAIL_ON: ${{ inputs.fail-on }}
+        ARTEX_TARGET_ZIP: target.zip
+        ARTEX_ONLY_PATHS: ${{ steps.pack.outputs.only-paths }}
+        ARTEX_SARIF_OUT: ${{ inputs.sarif-file }}
+        ARTEX_TIMEOUT: ${{ inputs.timeout-seconds }}
+      run: |
+        bash "${{ github.action_path }}/scripts/ci-scan.sh"
+        echo "sarif-file=${{ inputs.sarif-file }}" >> "$GITHUB_OUTPUT"
+
+    - name: Upload SARIF
+      if: always()
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+
+    - name: Stop ARTEX server
+      if: always()
+      shell: bash
+      run: docker rm -f artex-ci >/dev/null 2>&1 || true
