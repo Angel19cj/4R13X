@@ -61,6 +61,10 @@ Then open **http://localhost:8787** and paste the setup token at `/setup`. To le
 actually think, add an LLM to `.env` — `ANTHROPIC_API_KEY`, an OpenAI-compatible endpoint, or a
 local Ollama — and re-run `./run.sh`.
 
+**Want a finding in 5 minutes?** Follow [demo/README.md](demo/README.md): it starts a safe,
+loopback-only vulnerable target (OWASP Juice Shop) and runs your first scan against it with
+`scripts/first-scan.sh`.
+
 <details>
 <summary>Prefer to run the steps yourself?</summary>
 

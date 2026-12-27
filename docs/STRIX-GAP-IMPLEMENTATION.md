@@ -22,8 +22,8 @@ Leyenda de prioridad: 🥇 alto retorno · 🥈 medio · 🥉 posicionamiento.
 | 3 | Auto-remediación como PR (finding → fix diff → PR) | 🥇 | M-L | HECHO (skill `autofix` gated; PR revisado por humano) |
 | 4 | Breadth de proveedores LLM + login por suscripción | 🥈 | M | PARCIAL (router de alias provider/model HECHO; subscription login = diseño) |
 | 5 | Mapeo a compliance en el reporte (SOC2/ISO 27001/PCI) | 🥈 | S | HECHO (`report/compliance.go`, `?compliance=1`) |
-| 6 | Time-to-first-scan: instalador 1-línea + visor ligero | 🥉 | S | `run.sh` + imágenes ghcr; falta narrativa "5 min" |
-| 7 | Benchmark público reproducible | 🥉 | M | `docs/XBOW_BENCHMARK.md` existe; faltan cifras públicas |
+| 6 | Time-to-first-scan: instalador 1-línea + visor ligero | 🥉 | S | HECHO (demo target + first-scan.sh + README) |
+| 7 | Benchmark público reproducible | 🥉 | M | HECHO (benchmarks/ reproducible; cifras por reviewer) |
 
 Esfuerzo: S ≈ 1-2 días · M ≈ 3-7 días · L ≈ 1-2 semanas.
 
@@ -302,5 +302,5 @@ Falta la narrativa/UX de arranque mínimo.
 - [ ] 3. Skill `autofix` gated + PR bajo aprobación (`skills/autofix`, `report`, `server`, `web`)
 - [ ] 4. Router multi-proveedor + subscription login (`llmpool`, `llmpolicy`)
 - [ ] 5. Mapeo compliance en reporte (`report/compliance`)
-- [ ] 6. Onboarding 5-min + demo target (`run.sh`, README)
-- [ ] 7. Benchmark reproducible (`benchmarks/`, CI por release)
+- [x] 6. Onboarding 5-min + demo target (`demo/`, `scripts/first-scan.sh`)
+- [x] 7. Benchmark reproducible (`benchmarks/`, scoring por reviewer)
