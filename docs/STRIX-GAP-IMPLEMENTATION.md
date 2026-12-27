@@ -17,7 +17,7 @@ Leyenda de prioridad: 🥇 alto retorno · 🥈 medio · 🥉 posicionamiento.
 
 | # | Brecha | Prioridad | Esfuerzo | Estado actual en ARTEX |
 |---|--------|-----------|----------|------------------------|
-| 1 | Ingesta directa de target: repo / OpenAPI / Postman | 🥇 | M | `intercept/target_*` solo *extrae* targets de actividad; no ingiere repo/spec |
+| 1 | Ingesta directa de target: repo / OpenAPI / Postman | 🥇 | M | HECHO (ingest OpenAPI/Postman/dir/zip; tool, API, UI) |
 | 2 | GitHub Action "ARTEX como gate de PR" + `--diff-scope` + exit-code | 🥇 | M | HECHO (action.yml + SARIF + fail-on + diff-scope) |
 | 3 | Auto-remediación como PR (finding → fix diff → PR) | 🥇 | M-L | HECHO (skill `autofix` gated; PR revisado por humano) |
 | 4 | Breadth de proveedores LLM + login por suscripción | 🥈 | M | PARCIAL (router de alias provider/model HECHO; subscription login = diseño) |
