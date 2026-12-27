@@ -5277,12 +5277,28 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 	// Opt-in enterprise framing: ?compliance=1 appends the SOC 2 / ISO 27001 /
 	// PCI DSS / OWASP / CWE mapping section after the findings.
 	compliance := r.URL.Query().Get("compliance")
-	md := report.Markdown(report.Input{
+	in := report.Input{
 		Title: t.Description, Goal: t.Goal, GeneratedAt: time.Now(),
 		AssetCounts: counts, Findings: findings, Coverage: ledger,
 		Quality:           quality,
 		IncludeCompliance: compliance == "1" || compliance == "true",
-	})
+	}
+
+	// Machine-readable outputs for CI (gap #2). ?format=sarif gives SARIF 2.1.0
+	// for inline PR annotations; ?format=gate gives the fail-on gate verdict
+	// (?fail_on=<severity>) so a workflow can set its exit code. Default: Markdown.
+	switch r.URL.Query().Get("format") {
+	case "sarif":
+		w.Header().Set("Content-Type", "application/sarif+json; charset=utf-8")
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte(report.SARIF(in)))
+		return
+	case "gate":
+		writeJSON(w, 200, report.Gate(in, r.URL.Query().Get("fail_on")))
+		return
+	}
+
+	md := report.Markdown(in)
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.WriteHeader(200)
 	_, _ = w.Write([]byte(md))

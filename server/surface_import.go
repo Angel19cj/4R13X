@@ -21,11 +21,12 @@ import (
 // the scope/interception gate when it later acts on these assets.
 func (s *Server) importSurface(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		TaskID        int64  `json:"task_id"`
-		Format        string `json:"format"`         // openapi | postman | auto (default auto)
-		Filename      string `json:"filename"`       // optional, recorded as the asset source note
-		Content       string `json:"content"`        // a single spec document (JSON/YAML)
-		ArchiveBase64 string `json:"archive_base64"` // or a base64 zip of a codebase to scan for specs
+		TaskID        int64    `json:"task_id"`
+		Format        string   `json:"format"`         // openapi | postman | auto (default auto)
+		Filename      string   `json:"filename"`       // optional, recorded as the asset source note
+		Content       string   `json:"content"`        // a single spec document (JSON/YAML)
+		ArchiveBase64 string   `json:"archive_base64"` // or a base64 zip of a codebase to scan for specs
+		OnlyPaths     []string `json:"only_paths"`     // diff-scope: with an archive, scan just these changed files
 	}
 	if err := decode(w, r, &req); err != nil {
 		var tooLarge *http.MaxBytesError
@@ -60,7 +61,11 @@ func (s *Server) importSurface(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "invalid archive_base64: "+err.Error())
 			return
 		}
-		surface, err = ingest.ScanZip(raw)
+		if len(req.OnlyPaths) > 0 {
+			surface, err = ingest.ScanZipPaths(raw, req.OnlyPaths)
+		} else {
+			surface, err = ingest.ScanZip(raw)
+		}
 	default:
 		data := []byte(req.Content)
 		switch strings.ToLower(strings.TrimSpace(req.Format)) {

@@ -18,7 +18,7 @@ Leyenda de prioridad: 🥇 alto retorno · 🥈 medio · 🥉 posicionamiento.
 | # | Brecha | Prioridad | Esfuerzo | Estado actual en ARTEX |
 |---|--------|-----------|----------|------------------------|
 | 1 | Ingesta directa de target: repo / OpenAPI / Postman | 🥇 | M | `intercept/target_*` solo *extrae* targets de actividad; no ingiere repo/spec |
-| 2 | GitHub Action "ARTEX como gate de PR" + `--diff-scope` + exit-code | 🥇 | M | `.github/workflows/*` es CI propio; no hay Action reutilizable |
+| 2 | GitHub Action "ARTEX como gate de PR" + `--diff-scope` + exit-code | 🥇 | M | HECHO (action.yml + SARIF + fail-on + diff-scope) |
 | 3 | Auto-remediación como PR (finding → fix diff → PR) | 🥇 | M-L | HECHO (skill `autofix` gated; PR revisado por humano) |
 | 4 | Breadth de proveedores LLM + login por suscripción | 🥈 | M | `llmpool`/`llmpolicy`: Anthropic/OpenAI-compat/Ollama |
 | 5 | Mapeo a compliance en el reporte (SOC2/ISO 27001/PCI) | 🥈 | S | HECHO (`report/compliance.go`, `?compliance=1`) |
