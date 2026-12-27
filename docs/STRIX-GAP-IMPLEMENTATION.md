@@ -19,7 +19,7 @@ Leyenda de prioridad: 🥇 alto retorno · 🥈 medio · 🥉 posicionamiento.
 |---|--------|-----------|----------|------------------------|
 | 1 | Ingesta directa de target: repo / OpenAPI / Postman | 🥇 | M | `intercept/target_*` solo *extrae* targets de actividad; no ingiere repo/spec |
 | 2 | GitHub Action "ARTEX como gate de PR" + `--diff-scope` + exit-code | 🥇 | M | `.github/workflows/*` es CI propio; no hay Action reutilizable |
-| 3 | Auto-remediación como PR (finding → fix diff → PR) | 🥇 | M-L | `ai-pr-review` revisa; `gsc-sast` audita; falta proponer-fix |
+| 3 | Auto-remediación como PR (finding → fix diff → PR) | 🥇 | M-L | HECHO (skill `autofix` gated; PR revisado por humano) |
 | 4 | Breadth de proveedores LLM + login por suscripción | 🥈 | M | `llmpool`/`llmpolicy`: Anthropic/OpenAI-compat/Ollama |
 | 5 | Mapeo a compliance en el reporte (SOC2/ISO 27001/PCI) | 🥈 | S | HECHO (`report/compliance.go`, `?compliance=1`) |
 | 6 | Time-to-first-scan: instalador 1-línea + visor ligero | 🥉 | S | `run.sh` + imágenes ghcr; falta narrativa "5 min" |

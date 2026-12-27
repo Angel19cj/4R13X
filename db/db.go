@@ -489,6 +489,8 @@ var builtinSkillVisibility = map[string][]string{
 	"stealth-mode":     {"pentest", "worker"},
 	"finding-evidence": {"pentest", "worker"},
 	"playwright-cli":   {"pentest", "worker"},
+	// Remediation (gated: proposes a reviewed PR, never merges or auto-applies)
+	"autofix": {"pentest", "worker"},
 }
 
 // seedBuiltinSkillVisibility binds the shipped built-in skills to their default
