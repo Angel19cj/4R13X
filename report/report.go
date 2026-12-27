@@ -21,6 +21,11 @@ type Input struct {
 	Findings    []*db.Node
 	Coverage    *db.CoverageLedger // nil when the task's coverage feature is off
 
+	// IncludeCompliance appends a "Compliance mapping" section (OWASP/CWE/SOC 2/
+	// ISO 27001/PCI DSS) after the findings. Off by default so the base report is
+	// unchanged; callers opt in for an enterprise-framed deliverable.
+	IncludeCompliance bool
+
 	// Quality carries the standalone findings-row data (poe level, verification
 	// state, the two attestations, both evidence versions and the reporter-written
 	// body) keyed by finding node id, from the report's single quality lookup. The
@@ -231,6 +236,10 @@ func Markdown(in Input) string {
 			b.WriteString(staleReportNotice(f.Q.ReportStale()))
 			b.WriteString(detailedReport(reportBody(f.Q.Report, name, f.Severity), "**Detailed report:**"))
 		}
+	}
+
+	if in.IncludeCompliance {
+		writeComplianceSection(&b, fs)
 	}
 
 	if c := in.Coverage; c != nil {

@@ -5274,10 +5274,14 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Opt-in enterprise framing: ?compliance=1 appends the SOC 2 / ISO 27001 /
+	// PCI DSS / OWASP / CWE mapping section after the findings.
+	compliance := r.URL.Query().Get("compliance")
 	md := report.Markdown(report.Input{
 		Title: t.Description, Goal: t.Goal, GeneratedAt: time.Now(),
 		AssetCounts: counts, Findings: findings, Coverage: ledger,
-		Quality: quality,
+		Quality:           quality,
+		IncludeCompliance: compliance == "1" || compliance == "true",
 	})
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.WriteHeader(200)
