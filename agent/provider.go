@@ -41,7 +41,13 @@ type Config struct {
 	Format  llm.Format
 	BaseURL string
 	APIKey  string
-	Model   string
+	// APIKeyPool, when it holds more than one key (comma/newline/space separated),
+	// turns on key rotation for THIS provider: a 401/402/429/quota error rotates to
+	// the next key and retries, so one spent key does not fail the profile. Empty or
+	// a single key = no rotation (APIKey is used as before). A string so Config stays
+	// comparable. Plan item #2.
+	APIKeyPool string
+	Model      string
 	// Proxy routes all LLM requests through the given proxy URL (http/https/socks5,
 	// optionally with user:pass@ credentials). Empty means direct — it does NOT
 	// fall back to the standard *_PROXY environment variables.
@@ -310,6 +316,18 @@ func FromEnv() (Config, bool) {
 			c.Model = "claude-opus-4-8"
 		}
 	}
+	// Plan item #2: ARTEX_LLM_KEY_POOL rotates across multiple keys for this one
+	// provider. When set, keep the raw value on the Config (NewProvider rotates
+	// when it holds >1 key) and seed APIKey from the first key if the primary env
+	// key was empty, so the NeedsAPIKey gate and single-key path both still work.
+	if raw := strings.TrimSpace(os.Getenv("ARTEX_LLM_KEY_POOL")); raw != "" {
+		if keys := llmpolicy.ParseKeyPool(raw); len(keys) > 0 {
+			c.APIKeyPool = raw
+			if c.APIKey == "" {
+				c.APIKey = keys[0]
+			}
+		}
+	}
 	// Ollama runs without a key: only the cloud formats gate on one.
 	if c.APIKey == "" && c.NeedsAPIKey() {
 		return Config{}, false
@@ -413,10 +431,34 @@ func sameOriginRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-// NewProvider builds an llm.Provider from the config. When a rate is set, the
-// limiter lives on the single provider instance — so planner + all workers +
-// main agent (which share this provider) are bounded by one shared rate limit.
+// NewProvider builds the provider for this Config. When APIKeyPool holds more
+// than one key it returns a rotating provider that moves to the next key on a
+// 401/402/429/quota error and retries (plan item #2); otherwise it builds a
+// single-key provider exactly as before.
 func (c Config) NewProvider() (llm.Provider, error) {
+	keys := llmpolicy.ParseKeyPool(c.APIKeyPool)
+	if len(keys) <= 1 {
+		return c.newSingleProvider()
+	}
+	kp := llmpolicy.NewKeyPool(keys)
+	build := func(key string) (llm.Provider, error) {
+		c2 := c
+		c2.APIKey = key
+		c2.APIKeyPool = "" // the wrapper owns rotation; the inner provider is single-key
+		return c2.newSingleProvider()
+	}
+	first, err := build(kp.Current())
+	if err != nil {
+		return nil, err
+	}
+	return newKeyRotatingProvider(first, kp, build), nil
+}
+
+// newSingleProvider builds a single-key llm.Provider from the config. When a
+// rate is set, the limiter lives on the single provider instance — so planner +
+// all workers + main agent (which share this provider) are bounded by one shared
+// rate limit.
+func (c Config) newSingleProvider() (llm.Provider, error) {
 	sessionHeader := c.SessionHeaderKey
 	if c.Options != (llmpolicy.Options{}) {
 		sessionHeader = "" // Affinity owns the header only after explicit opt-in.

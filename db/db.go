@@ -491,6 +491,8 @@ var builtinSkillVisibility = map[string][]string{
 	"playwright-cli":   {"pentest", "worker"},
 	// Remediation (gated: proposes a reviewed PR, never merges or auto-applies)
 	"autofix": {"pentest", "worker"},
+	// Native source review (SAST) with challenge-and-validate
+	"source-scan": {"pentest", "worker"},
 }
 
 // seedBuiltinSkillVisibility binds the shipped built-in skills to their default
