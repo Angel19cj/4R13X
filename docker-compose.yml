@@ -101,6 +101,20 @@ services:
       ARTEX_TASK_BUDGET_TURNS: ${ARTEX_TASK_BUDGET_TURNS:-}
       ARTEX_INTENT_BUDGET_TOKENS: ${ARTEX_INTENT_BUDGET_TOKENS:-}
       ARTEX_INTENT_BUDGET_TURNS: ${ARTEX_INTENT_BUDGET_TURNS:-}
+      # Autonomy & resilience layer (this edition). All off/default unless set.
+      # See docs/AUTONOMY-QUALITY-STATUS.md.
+      ARTEX_WATCHDOG: ${ARTEX_WATCHDOG:-}                                   # long-run watchdog (default on; "off" disables)
+      ARTEX_WATCHDOG_STALL_SECONDS: ${ARTEX_WATCHDOG_STALL_SECONDS:-}
+      ARTEX_WATCHDOG_INTERVAL_SECONDS: ${ARTEX_WATCHDOG_INTERVAL_SECONDS:-}
+      ARTEX_WATCHDOG_MAX_TRIES: ${ARTEX_WATCHDOG_MAX_TRIES:-}
+      ARTEX_AUTO_VALIDATE: ${ARTEX_AUTO_VALIDATE:-}                         # independent 2nd-agent validation (default off)
+      ARTEX_AUTO_VALIDATE_MIN_SEVERITY: ${ARTEX_AUTO_VALIDATE_MIN_SEVERITY:-}
+      ARTEX_HANDOVER: ${ARTEX_HANDOVER:-}                                   # context-saturation handover (default on; "off" disables)
+      ARTEX_LLM_KEY_POOL: ${ARTEX_LLM_KEY_POOL:-}                           # comma-separated API key pool (rotation)
+      ARTEX_LLM_ROLE_TIERING: ${ARTEX_LLM_ROLE_TIERING:-}                   # per-role model tiering (default off)
+      ARTEX_LLM_DOLLAR_CAP: ${ARTEX_LLM_DOLLAR_CAP:-}                       # hard $ spend cap (default off)
+      ARTEX_LLM_COST_MODEL: ${ARTEX_LLM_COST_MODEL:-}
+      ARTEX_GRAPH_SINGLE_WRITER: ${ARTEX_GRAPH_SINGLE_WRITER:-}             # single-writer graph discipline (default off)
       # Opt-in OpenTelemetry traces over OTLP/HTTP; empty = off. See docs/OPS.md.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
