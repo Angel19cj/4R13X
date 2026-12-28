@@ -2003,6 +2003,25 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 			}
 			raw, _ := json.Marshal(res)
 			return actool.Text(fmt.Sprintf("finding matched existing finding_id %d (node %d, fingerprint %s) — not registered again\n%s", dup.FindingID, dup.NodeID, dup.Fingerprint, raw)), nil
+		} else if inh, ok := t.fingerprintInheritedTriage(input); ok {
+			// Plan item #11: a prior related run (inherited via source_task_ids)
+			// already dismissed this exact defect. Carry that triage forward:
+			// do not register or re-triage it; the operator's ruling stands.
+			res := map[string]any{
+				"inherited_triage_status":      inh.Status,
+				"matched_finding_id":           inh.FindingID,
+				"matched_finding_node_id":      inh.NodeID,
+				"source_task_id":               inh.SourceTaskID,
+				"dedup_source":                 "inherited_triage",
+				"fingerprint":                  inh.Fingerprint,
+				"evidence_status":              "inherited_triage_not_registered",
+				"note": fmt.Sprintf("Deterministic fingerprint (%s) matched finding_id %d (exploration node %d) in a prior related run (task %d), which an operator dismissed as %q. "+
+					"That triage is carried forward, so no new finding was created and no re-triage was spent. "+
+					"If this is genuinely a distinct defect or the prior ruling no longer holds, call report_finding again with force_register=true.",
+					inh.Fingerprint, inh.FindingID, inh.NodeID, inh.SourceTaskID, inh.Status),
+			}
+			raw, _ := json.Marshal(res)
+			return actool.Text(fmt.Sprintf("finding matched a prior run's dismissed finding_id %d (node %d, status %s, fingerprint %s) — triage inherited, not registered again\n%s", inh.FindingID, inh.NodeID, inh.Status, inh.Fingerprint, raw)), nil
 		} else if ans, ok := t.triageDuplicate(ctx, input); ok && triageDuplicateHit(ans) {
 			res := map[string]any{
 				"duplicate_of_finding_id":      ans.DuplicateOf,
