@@ -1,10 +1,8 @@
-package llmpool
+package llmpolicy
 
 import (
 	"strings"
 	"sync/atomic"
-
-	"github.com/Autumn-27/artex/llmpolicy"
 )
 
 // Plan item #2: rotate across a pool of API keys for ONE provider profile, so a
@@ -96,10 +94,10 @@ func ShouldRotateKey(err error) bool {
 		return false
 	}
 	msg := err.Error()
-	if llmpolicy.IsQuotaExhaustedMessage(msg) {
+	if IsQuotaExhaustedMessage(msg) {
 		return true
 	}
-	switch llmpolicy.HTTPStatus(msg) {
+	switch HTTPStatus(msg) {
 	case 401, 402, 429:
 		return true
 	}

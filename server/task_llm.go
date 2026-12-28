@@ -232,9 +232,19 @@ func (r *taskLLMRuntime) currentFor(ctx context.Context) (taskLLMSelection, erro
 			return sel, &taskLLMError{taskID: r.taskID, chainExhausted: true, cause: errors.New("all selected profiles are quota exhausted")}
 		}
 		sel.profileID = *pt.ActiveLLMProfileID
-		if pin, ok := llmProfilePinFrom(ctx); ok && pin != sel.profileID {
+		pin, hasPin := llmProfilePinFrom(ctx)
+		switch {
+		case hasPin && pin != sel.profileID:
 			if slices.Contains(pt.ReadyLLMProfileIDs, pin) {
 				sel.profileID = pin
+			}
+		case !hasPin && agent.RoleTieringEnabled() && len(pt.ReadyLLMProfileIDs) > 1:
+			// Plan item #4 (opt-in): with no pin and a multi-profile chain, route
+			// this role to a cost-tiered profile — strong model for planning roles,
+			// cheapest for volume roles. Explicit per-role bindings (handled above)
+			// still win; a single-profile chain is unchanged.
+			if id, ok := r.s.selectTierProfile(r.agentKey, pt.ReadyLLMProfileIDs); ok {
+				sel.profileID = id
 			}
 		}
 		prov, cfg, ok := r.s.providerForProfile(sel.profileID)
@@ -823,6 +833,20 @@ func (s *Server) taskRuntimeAvailable(t *Task, agentKeys ...string) bool {
 		}
 	}
 	return true
+}
+
+// selectTierProfile maps the ready profile ids to their models and asks the
+// tiering policy (agent.SelectProfileForRole) which one this role should use.
+// A missing profile is skipped; ok is false when fewer than two models resolve,
+// so the caller keeps the chain's active profile. Plan item #4.
+func (s *Server) selectTierProfile(agentKey string, readyIDs []int64) (int64, bool) {
+	cands := make([]agent.RoleProfile, 0, len(readyIDs))
+	for _, id := range readyIDs {
+		if p, _ := s.m.pg.ProfileByID(id); p != nil && strings.TrimSpace(p.Model) != "" {
+			cands = append(cands, agent.RoleProfile{ID: id, Model: p.Model})
+		}
+	}
+	return agent.SelectProfileForRole(agentKey, cands)
 }
 
 func (s *Server) invalidateTaskAgents() {
