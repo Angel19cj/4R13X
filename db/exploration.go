@@ -233,6 +233,9 @@ func (s *ExplorationStore) Root() (description, goal string, err error) {
 
 // AddNode writes a typed reasoning node with optional anchors to asset ids.
 func (s *ExplorationStore) AddNode(kind string, payload map[string]any, priority int, state, origin string, anchors []int64) (int64, error) {
+	// Plan #12: when single-writer mode is on, serialize concurrent node writes to
+	// this exploration so they land in a deterministic order. No-op by default.
+	defer serializeGraphWrite(s.expID)()
 	raw, _ := json.Marshal(payload)
 	tx, err := s.db.Begin()
 	if err != nil {
