@@ -941,5 +941,11 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	// still settles (no external hard-timeout backstop needed). ctx itself carries only
 	// pause / planner kill / shutdown, which the engine distinguishes and re-queues/stops.
 	_, reason, err := captureRunSession(ctx, s, input, emitWrap)
+	// Plan item #3: if the run stopped because the context window filled (not a
+	// turn/time budget), leave a handover so the next dispatch resumes with
+	// continuity instead of starting cold. Best-effort, never changes the outcome.
+	if err == nil && handoverEnabled() && isContextSaturationReason(reason) {
+		w.writeHandover(ts, intent, reason, tsx.Writes())
+	}
 	return reason, tsx.Writes(), err
 }
