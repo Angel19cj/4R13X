@@ -1,6 +1,9 @@
 package agent
 
-import "strings"
+import (
+	"os"
+	"strings"
+)
 
 // Plan item #4: pick a model by role so a long run spends an expensive model
 // only where judgment matters (planning / decisions) and a cheap one for volume
@@ -56,4 +59,44 @@ func SelectModelForRole(role string, models []string) string {
 		return models[0] // nothing priced: leave the operator's order as-is
 	}
 	return best
+}
+
+// RoleTieringEnabled reports whether role-based model tiering is turned on
+// (ARTEX_LLM_ROLE_TIERING = 1/true/on). Off by default: tiering only ever
+// changes selection when an operator opts in, so existing runs are untouched.
+func RoleTieringEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("ARTEX_LLM_ROLE_TIERING"))) {
+	case "1", "true", "on", "yes":
+		return true
+	}
+	return false
+}
+
+// RoleProfile pairs a profile id with the model it runs, for tiering over a chain.
+type RoleProfile struct {
+	ID    int64
+	Model string
+}
+
+// SelectProfileForRole chooses which profile in a chain a role should use by
+// applying SelectModelForRole over the candidates' models, and returns the id of
+// the first candidate whose model is the selected one. ok is false when there
+// are fewer than two candidates (nothing to tier) or none matched, so the caller
+// keeps its normal selection. Candidates are considered in order; ties resolve to
+// the earliest, so the result is deterministic for a fixed input order.
+func SelectProfileForRole(role string, candidates []RoleProfile) (int64, bool) {
+	if len(candidates) < 2 {
+		return 0, false
+	}
+	models := make([]string, len(candidates))
+	for i, c := range candidates {
+		models[i] = c.Model
+	}
+	chosen := SelectModelForRole(role, models)
+	for _, c := range candidates {
+		if c.Model == chosen {
+			return c.ID, true
+		}
+	}
+	return 0, false
 }

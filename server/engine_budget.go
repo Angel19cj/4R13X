@@ -18,7 +18,11 @@ func (e *Engine) budgetFor(taskID string) (*agent.BudgetLedger, error) {
 	if v, ok := e.budgets.Load(taskID); ok {
 		return v.(*agent.BudgetLedger), nil
 	}
-	created := agent.NewBudgetLedger(agent.BudgetsFromEnv())
+	task, intent := agent.BudgetsFromEnv()
+	// Plan item #8: an advisory dollar cap (ARTEX_LLM_DOLLAR_CAP) priced at the
+	// run's model (ARTEX_LLM_COST_MODEL, else ARTEX_LLM_MODEL). A positive cap
+	// creates a ledger even with no token/turn budget, so "stop at $N" works alone.
+	created := agent.NewBudgetLedgerWithDollarCap(task, intent, agent.CostModelFromEnv(), agent.DollarCapFromEnv())
 	if err := e.seedBudget(taskID, created); err != nil {
 		// Leave the cache empty so a later successful read can restore the total.
 		log.Printf("[budget] task %s: %v", taskID, err)

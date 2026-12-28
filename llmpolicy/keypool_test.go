@@ -1,4 +1,4 @@
-package llmpool
+package llmpolicy
 
 import (
 	"errors"

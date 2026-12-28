@@ -112,14 +112,29 @@ type BudgetLedger struct {
 	plannerRuns  int64
 	plannerSpent Spend
 	wrapup       bool // the forced wrap-up has started
+
+	// Plan item #8: an advisory DOLLAR cap layered over the token/turn budget.
+	// costModel prices the folded token total (EstimateCostUSD); an unpriced
+	// model or a non-positive cap never trips (same honest fall-back as pricing.go).
+	costModel string
+	dollarCap float64
 }
 
 // NewBudgetLedger returns nil when no budget is set: callers then change nothing.
 func NewBudgetLedger(task, intent Budget) *BudgetLedger {
-	if task == NewBudget(0, 0) && intent == NewBudget(0, 0) {
+	return NewBudgetLedgerWithDollarCap(task, intent, "", 0)
+}
+
+// NewBudgetLedgerWithDollarCap is NewBudgetLedger plus an advisory dollar cap
+// (plan item #8). A ledger is created when a token/turn budget is set OR a
+// positive dollar cap is configured, so the dollar cap can stop a run even with
+// no token budget. costModel prices spend; an unpriced model leaves the dollar
+// cap inert (token/turn/time budgets still apply).
+func NewBudgetLedgerWithDollarCap(task, intent Budget, costModel string, dollarCap float64) *BudgetLedger {
+	if task == NewBudget(0, 0) && intent == NewBudget(0, 0) && dollarCap <= 0 {
 		return nil
 	}
-	return &BudgetLedger{task: task, intent: intent}
+	return &BudgetLedger{task: task, intent: intent, costModel: strings.TrimSpace(costModel), dollarCap: dollarCap}
 }
 
 // RestoreSpend adds usage that was already recorded before this ledger existed.
@@ -152,7 +167,15 @@ type BudgetState struct {
 	AtMargin                bool  // remaining is at or under the wrap-up reserve
 	Dispatch                bool  // a new worker may start
 	Plan                    bool  // a new normal planner round may start
-	HardExhausted           bool  // lifetime spend exceeded task budget + wrap-up reserve
+	HardExhausted           bool  // lifetime spend exceeded task budget + wrap-up reserve (or the dollar cap)
+
+	// Plan item #8: advisory dollar accounting. CostUSD is the estimated spend so
+	// far at the ledger's cost model (0 when unpriced). DollarCap is the configured
+	// cap (0 = none). DollarExhausted is true once CostUSD has reached the cap; it is
+	// folded into HardExhausted and clears Dispatch/Plan so new work stops.
+	CostUSD         float64
+	DollarCap       float64
+	DollarExhausted bool
 }
 
 // State reports the remaining budget and whether a worker or planner round may
@@ -184,6 +207,14 @@ func (l *BudgetLedger) State() BudgetState {
 	}
 	hardExhausted := (l.task.Tokens != Unlimited && l.spent.Tokens >= l.task.Tokens && l.spent.Tokens-l.task.Tokens >= m.Tokens) ||
 		(l.task.Turns != Unlimited && l.spent.Turns >= l.task.Turns && l.spent.Turns-l.task.Turns >= m.Turns)
+	// Plan item #8: fold the advisory dollar cap into the gates. costUSD is 0 when
+	// the model is unpriced, in which case DollarCapExceeded is false and nothing
+	// changes — the token/turn/time budgets remain the only ceiling.
+	costUSD, _ := EstimateCostUSD(l.costModel, l.spent.Tokens)
+	dollarExhausted := DollarCapExceeded(l.costModel, l.spent.Tokens, l.dollarCap)
+	if dollarExhausted {
+		at, dispatch, canPlan, hardExhausted = true, false, false, true
+	}
 	return BudgetState{
 		Task:            l.task,
 		Remaining:       rem,
@@ -195,6 +226,9 @@ func (l *BudgetLedger) State() BudgetState {
 		Dispatch:        dispatch,
 		Plan:            canPlan,
 		HardExhausted:   hardExhausted,
+		CostUSD:         costUSD,
+		DollarCap:       l.dollarCap,
+		DollarExhausted: dollarExhausted,
 	}
 }
 
@@ -216,8 +250,16 @@ func (s BudgetState) Line() string {
 		}
 		return fmt.Sprintf("%d of %d", rem, capacity)
 	}
-	return fmt.Sprintf("[Task budget] remaining: tokens %s, turns %s (wrap-up reserve: %d tokens, %d turns)",
+	line := fmt.Sprintf("[Task budget] remaining: tokens %s, turns %s (wrap-up reserve: %d tokens, %d turns)",
 		of(s.Remaining.Tokens, s.Task.Tokens), of(s.Remaining.Turns, s.Task.Turns), s.Margin.Tokens, s.Margin.Turns)
+	if s.DollarCap > 0 {
+		state := ""
+		if s.DollarExhausted {
+			state = " — DOLLAR CAP REACHED"
+		}
+		line += fmt.Sprintf("; spend ~$%.4f of $%.2f cap%s", s.CostUSD, s.DollarCap, state)
+	}
+	return line
 }
 
 // IntentMeter meters one worker run against min(intent budget, task remaining

@@ -1,7 +1,9 @@
 package agent
 
 import (
+	"os"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -90,6 +92,26 @@ func EstimateCostUSD(model string, totalTokens int64) (float64, bool) {
 	}
 	blended := (p.InputPer1M + p.OutputPer1M) / 2
 	return float64(totalTokens) / 1e6 * blended, true
+}
+
+// DollarCapFromEnv reads ARTEX_LLM_DOLLAR_CAP (USD, e.g. "20" or "4.50"). Unset,
+// 0, negative or unparseable = no dollar cap.
+func DollarCapFromEnv() float64 {
+	v, err := strconv.ParseFloat(strings.TrimSpace(os.Getenv("ARTEX_LLM_DOLLAR_CAP")), 64)
+	if err != nil || v <= 0 {
+		return 0
+	}
+	return v
+}
+
+// CostModelFromEnv returns the model name the dollar cap prices spend at:
+// ARTEX_LLM_COST_MODEL if set, else ARTEX_LLM_MODEL (the model the run uses).
+// Empty when neither is set, which leaves the dollar cap inert.
+func CostModelFromEnv() string {
+	if m := strings.TrimSpace(os.Getenv("ARTEX_LLM_COST_MODEL")); m != "" {
+		return m
+	}
+	return strings.TrimSpace(os.Getenv("ARTEX_LLM_MODEL"))
 }
 
 // DollarCapExceeded reports whether an estimated spend has reached a dollar cap.
