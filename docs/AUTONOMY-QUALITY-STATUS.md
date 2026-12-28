@@ -59,40 +59,66 @@ in the per-model ledger. This exercises the engine → provider path the three
 cores above hook into. (The three switches default off, so this run used none of
 them; they are verified by the deterministic tests, which do not need the stack.)
 
-## Designed, not yet implemented (deep runtime work)
+## Done (runtime work, wired + tested)
 
-Each needs the task engine / worker lifecycle and a running stack to build safely;
-sketched here so the next pass is mechanical, not exploratory.
+The remaining plan items (all but #10) are now implemented, each as its own
+commit on this branch with pure decision logic extracted and unit-tested. The
+pure logic is covered by deterministic tests; the parts that only exercise under
+a live stack (a real retest agent, a context-saturated worker, concurrent
+workers on one graph) are wired at the established call sites and documented as
+such — not independently claimed to have run end-to-end.
 
-- **#1 Long-run watchdog**: a supervisor that detects a crashed/stalled task and
-  resumes it (resume = existing `control` `resume`) with backoff; wrap-up at the
-  budget/deadline. Lives beside the manager loop; reuse the endgame wrap-up path.
-- **#3 Context-saturation recycling + handover**: when a worker nears its context
-  window, have it write a structured handover node (facts + next intents) and let
-  a fresh worker resume from it. Reuse the exploration graph + the existing
-  compaction-window math (`ContextWindowK`).
-- **#5 Independent validation (runtime)**: after a finding is confirmed, spawn a
-  separate worker/sandbox that re-runs the PoC from the attached evidence and
-  records a pass/fail before the report marks it verified. The `source-scan` skill
-  already encodes the methodology; this is the engine-level automation.
-- **#10 Attribution header**: opt-in per task, inject `X-ARTEX-Engagement:
-  <task-id>` on the outbound request at the MITM re-request point in
-  `traffic/capture.go` (NOT the CONNECT hop). Off by default — it changes
-  target-visible traffic and conflicts with the stealth profile, so it must be an
-  explicit per-engagement choice.
-- **#11 Resume with inherited triage**: carry a prior run's finding triage into a
-  new run against the same target (extend `source_task_ids` inheritance to copy
-  triage state for matching findings).
-- **#12 Dispatcher single-writer**: route all exploration-graph writes through one
-  owner to tighten consistency (Cairn's pattern); a refactor of `ExplorationStore`
-  write paths — do behind tests against a real PostgreSQL.
-- **#13 Standalone binary + 1-line installer**: a `goreleaser`/CI target that
-  ships the CLI face as a signed single binary with checksums; note ARTEX's
-  server still needs PostgreSQL, so this is for the CLI/driver, not the full stack.
+- **#1 Long-run watchdog** — `server/watchdog.go`. A supervisor loop beside the
+  scheduler: `decideWatchdog` (pure, table-tested) classifies each live task from
+  engine state — terminal/paused/queued/settling → leave; loops dead but not
+  terminal → restart (`engine.Run`); idle past the stall window with no in-flight
+  LLM call → nudge (`Task.Notify`). Per-task try cap with backoff; resets on
+  progress. `ARTEX_WATCHDOG` (default on), `..._STALL_SECONDS/INTERVAL_SECONDS/MAX_TRIES`.
+- **#3 Context-saturation handover** — `agent/handover.go`. When a worker run ends
+  because the context window filled (`prompt_too_long` / `blocking_limit`, via the
+  pure `isContextSaturationReason`), the worker writes a structured handover hint
+  anchored to the intent (`buildHandoverText`: why it stopped + progress counts +
+  resume/narrow guidance) so the planner re-dispatches with continuity instead of
+  cold. On by default; `ARTEX_HANDOVER=off`.
+- **#5 Independent validation** — `server/autovalidate.go`. On each scheduler tick,
+  new findings past a dedicated watermark that meet the severity bar
+  (`autoValidateQualifies`) start an independent retest through the existing
+  machinery (`CreateFindingRetest` + `runConversation`): a fresh conversation +
+  sandbox re-runs the PoC from the evidence and records a verdict. Off by default
+  (`ARTEX_AUTO_VALIDATE`; `..._MIN_SEVERITY`, default high); fail-open if the
+  retest agent isn't configured. New DB resolver `FindingIDForNode`.
+- **#11 Resume with inherited triage** — `agent/finding_inherited_triage.go`. On
+  `report_finding`, a fingerprint match against an **inherited** (source-task)
+  finding that was dismissed (false_positive/ignored/duplicate) suppresses the
+  re-report, citing the source task; `force_register` overrides.
+  `selectInheritedDismissal` is pure and tested.
+- **#12 Dispatcher single-writer** — `db/graph_writer.go`. All graph node writes
+  already funnel through `ExplorationStore.AddNode`; when `ARTEX_GRAPH_SINGLE_WRITER=1`
+  (default off), concurrent writes to the same exploration serialize through a
+  per-exploration `keyedMutex` (tested under `-race`: same-key serializes,
+  different keys don't block). Off = no-op, default path unchanged.
+- **#13 Standalone binary + 1-line installer** — `scripts/get-artex.sh`. POSIX
+  installer: detects os/arch, resolves the latest release tag, downloads the
+  platform zip + `SHA256SUMS`, **verifies the checksum before unpacking**, installs
+  to `~/.artex/<ver>` and symlinks `artex` onto the PATH. The release workflow
+  already ships the signed 5-platform binaries + checksums + SBOM it consumes.
+
+## Designed, not yet implemented (deliberately deferred)
+
+- **#10 Attribution header** — intentionally **not** implemented (operator's
+  instruction). Opt-in per task, would inject `X-ARTEX-Engagement: <task-id>` on
+  the outbound request at the MITM re-request point in `traffic/capture.go` (NOT
+  the CONNECT hop). Off by default — it changes target-visible traffic and
+  conflicts with the stealth profile, so it must be an explicit per-engagement
+  choice.
 
 ## Verification note
 
-All **Done** items: `go build ./...` + `go vet` + `go test` green in the pinned
-Docker toolchain (host has no Go), plus the live DeepSeek run above. The
-**designed** items remain deep runtime work (task-engine / worker lifecycle) and
-are intentionally not claimed as working end-to-end.
+All items above: `go build ./...` + `go vet` green, and every new unit test green
+in the pinned Docker toolchain (host has no Go), plus the live DeepSeek run above.
+Pre-existing failures in `server/llm_runtime_url_guard_dial_test.go` (a nil-deref
+in `guardModelConfig`, present at the branch base) and the `*AsRoot`
+privilege/isolation self-tests (fail only because the Docker test runs as root)
+are unrelated to this branch and untouched by it. The runtime items' live-stack
+behaviour (retest agent, saturated worker, concurrent graph writers) is wired at
+the established call sites but not independently claimed to have run end-to-end.
