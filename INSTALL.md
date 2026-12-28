@@ -118,6 +118,17 @@ not the console afterwards.
 
 ## Other installation paths
 
+- One-line binary install (no clone): downloads the release archive for your
+  OS/arch, verifies it against the release `SHA256SUMS`, and puts `artex` on
+  PATH. The server still needs PostgreSQL + the sandbox runner (use the Docker
+  stack above for those); this just lays down the binary, skills and wordlists.
+
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/BaaRai/ARTEX/main/scripts/get-artex.sh | sh
+  ```
+
+  Overridable: `ARTEX_VERSION` (default: latest), `ARTEX_INSTALL_DIR`
+  (default `~/.artex`), `ARTEX_BIN_DIR` (default `~/.local/bin`), `ARTEX_REPO`.
 - Prebuilt binaries and release archives: see [Installation](README.md#installation) options 3 and 5.
 - Build the binary from source: see option 4 in the same section.
 - Prebuilt GHCR images: `0.7.1` and later are published and pull anonymously; see
