@@ -27,6 +27,10 @@ type Scheduler struct {
 	s    *Server
 	pg   *db.DB
 	tick time.Duration
+
+	// Plan #5 independent validation (read once at construction).
+	autoValidate       bool
+	autoValidateMinSev string
 }
 
 const (
@@ -38,7 +42,11 @@ const (
 )
 
 func newScheduler(s *Server) *Scheduler {
-	return &Scheduler{s: s, pg: s.m.pg, tick: 5 * time.Second}
+	return &Scheduler{
+		s: s, pg: s.m.pg, tick: 5 * time.Second,
+		autoValidate:       autoValidateEnabled(),
+		autoValidateMinSev: autoValidateMinSeverity(),
+	}
 }
 
 // Run loops until ctx is done, ticking the scheduler. Started once from server New.
@@ -73,6 +81,19 @@ func (sc *Scheduler) init() {
 			}
 		}
 		_ = sc.pg.SetSchedState(schedKeyLastFinding, strconv.FormatInt(maxID, 10))
+	}
+	if sc.mustState(schedKeyLastAutoValidate) == "" {
+		// Start auto-validation from the current newest finding, so enabling it
+		// never replays the historical backlog (plan #5).
+		var maxID int64
+		if evs, err := sc.pg.NewFindingsSince(0); err == nil {
+			for _, e := range evs {
+				if e.NodeID > maxID {
+					maxID = e.NodeID
+				}
+			}
+		}
+		_ = sc.pg.SetSchedState(schedKeyLastAutoValidate, strconv.FormatInt(maxID, 10))
 	}
 	if sc.mustState(schedKeyFiredGoals) == "" {
 		set := map[int64]bool{}
@@ -132,6 +153,7 @@ func (sc *Scheduler) step() {
 	sc.fireTaskTimeouts(triggers)
 	sc.fireToolCalls(triggers)
 	sc.fireTaskCreates(triggers)
+	sc.autoValidateFindings() // plan #5: independent validation of new findings
 }
 
 // activatedTriggers filters want to the triggers whose condition was already

@@ -159,6 +159,19 @@ func ValidSeverity(s string) bool {
 // AddFinding inserts a finding into the standalone findings table. taskID and
 // nodeID may be 0 (stored as NULL). name may be "" (frontend falls back to
 // vulnclass). Returns the new finding id.
+// FindingIDForNode returns the findings-table id for a finding's exploration
+// node id, or 0 when no finding is anchored to that node. Used by auto-validation
+// (plan #5), which sees finding events by node id and needs the finding id to
+// start a retest.
+func (d *DB) FindingIDForNode(nodeID int64) (int64, error) {
+	var id int64
+	err := d.QueryRow(`SELECT id FROM findings WHERE node_id=$1`, nodeID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
+}
+
 func (d *DB) AddFinding(taskID, nodeID int64, vulnclass, name, severity, summary, evidence, worker string, assetIDs []int64) (int64, error) {
 	name = ResolveFindingName(name, summary, vulnclass)
 	aidsJSON, _ := json.Marshal(assetIDs)
