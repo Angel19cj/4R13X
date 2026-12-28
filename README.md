@@ -103,11 +103,17 @@ post-exploitation tooling**, a **multi-domain skill library** (Kubernetes, cloud
 IoT/firmware, databases) with the **worker toolkit that actually runs it**, an
 **adaptive-evasion skill** and a governed **Stealth noise profile**, a default-off **privacy
 gateway** for model traffic, **CI/CD + observability integrations**, and several
-planner/observability/report refinements. The latest update adds **direct target ingestion**
+planner/observability/report refinements. A prior update added **direct target ingestion**
 (OpenAPI/Postman/repo-zip → asset graph), **ARTEX as a GitHub PR gate** (diff-scoped, SARIF,
 fail-on), a gated **auto-remediation** skill, **compliance mapping** (SOC 2/ISO 27001/PCI), a
-broad **LLM provider router**, a **5-minute demo onboarding**, and a **reproducible benchmark** —
-all behind the same human-in-the-loop brakes.
+broad **LLM provider router**, a **5-minute demo onboarding**, and a **reproducible benchmark**.
+The latest update adds an **autonomy & resilience layer** closing the gaps against the other
+autonomous pentest projects (sapper-v2, Cairn, OpenHack, Strix): a **long-run watchdog**,
+**API key-pool rotation**, **per-role model tiering**, a **dollar spend cap**, **native SAST**,
+**independent second-agent validation** of findings, **context-saturation handover**, **inherited
+finding triage** across runs, a **single-writer graph discipline**, and a **one-line standalone
+installer** — every one of them behind the same human-in-the-loop brakes and off by default unless
+noted.
 
 No code changes are required to run it — see the [Quick start](#quick-start) above (`./run.sh`).
 
@@ -155,6 +161,36 @@ auto-scoped, free text kept inert, file access confined, HITL approval, egress g
 | **LLM provider breadth** | A `provider/model` **alias router** (OpenRouter, DeepSeek, Groq, Together, Fireworks, xAI, Mistral, Google, Ollama, …) resolves credentials + endpoint from one string, over the existing privacy-gateway path. See [`docs/llm-providers.md`](docs/llm-providers.md). | Switch providers by editing one string; the gateway still masks target IPs. |
 | **5-minute onboarding** | A safe, loopback-only **demo target** ([`demo/`](demo/), OWASP Juice Shop) plus `scripts/first-scan.sh`: zero to a real finding without pointing ARTEX at anything unauthorized. | New users see a finding fast, against something they fully control. |
 | **Reproducible benchmark** | A re-runnable suite ([`benchmarks/`](benchmarks/)) over known-vulnerable targets that records raw results and **does not self-grade** — valid/false-positive scoring is left to a human reviewer, with honesty rules (publish raw, no cherry-picking, pin digests). | Credibility you can re-run, not an unverifiable headline number. |
+
+### Autonomy & resilience layer (latest update)
+
+This update closes the capability gaps identified against the other autonomous pentest projects
+(sapper-v2, Cairn, OpenHack, Strix — see [`docs/COMPETITIVE-GAPS-SAPPER-CAIRN-OPENHACK.md`](docs/COMPETITIVE-GAPS-SAPPER-CAIRN-OPENHACK.md)
+and [`docs/AUTONOMY-QUALITY-STATUS.md`](docs/AUTONOMY-QUALITY-STATUS.md)). Each is wired at the
+engine's existing call sites with its decision logic unit-tested, and each is behind an env switch;
+the defaults change no existing behaviour unless marked **on**.
+
+| Area | Change | Why it helps | Switch |
+|------|--------|--------------|--------|
+| **Long-run watchdog** | A supervisor loop beside the scheduler classifies every live task from engine state and acts: a task whose loops died but isn't terminal is **restarted**; one idle past a stall window with no in-flight LLM call is **nudged**; terminal/paused/queued/settling tasks are left alone. Per-task try cap with backoff, reset on progress. | A crashed or stalled long run recovers on its own instead of silently hanging — sapper-v2's most distinctive strength, now matched. | `ARTEX_WATCHDOG` (**on**) |
+| **API key-pool rotation** | A provider wrapper rotates across a pool of API keys on a key-specific error (401/402/429/quota) — rebuilds the provider on the next key and retries, one try per key. Never rotates on 400/5xx/refusal. | A dead or rate-limited key no longer kills a run; matches sapper-v2's `SAPPER_KEY_POOL`. | `ARTEX_LLM_KEY_POOL` |
+| **Per-role model tiering** | With a multi-profile chain, a strong role (planner) takes the costliest ready profile and a volume role (worker) the cheapest; explicit bindings still win. | Spend the expensive model where it reasons, the cheap one where it grinds — sapper-v2's cost lever. | `ARTEX_LLM_ROLE_TIERING` |
+| **Dollar spend cap** | The budget ledger prices its token total against a cost model and folds a `$` cap into the existing hard-exhaust / plan / dispatch gates, so the planner stops before the next request. Unpriced model → inert. | A hard money ceiling, not just token/turn budgets — OpenHack's `$`-cap, over our own pricing table. | `ARTEX_LLM_DOLLAR_CAP` |
+| **Native SAST (source scan)** | A confined, bounded source-file enumerator plus a `source-scan` skill with a challenge-and-validate loop. | Code-level findings with the same evidence discipline — OpenHack's native source mode. | skill + `ingest_surface` |
+| **Independent validation (2nd agent)** | On each tick, new findings over a severity bar auto-start an **independent retest**: a fresh conversation + sandbox re-runs the PoC from the attached evidence and records a verdict. Fail-open if the retest agent isn't configured. | A finding is re-proved by a second agent before it's trusted, instead of the reporter grading its own work — OpenHack's double-agent validation. | `ARTEX_AUTO_VALIDATE` |
+| **Context-saturation handover** | When a worker run ends because the context window filled (not a turn/time budget), it writes a structured handover hint anchored to the intent — why it stopped, what it already persisted, resume + narrow guidance — so the planner re-dispatches with continuity. | A saturated run hands off instead of starting cold — sapper-v2's successor-playbook idea. | `ARTEX_HANDOVER` (**on**) |
+| **Inherited finding triage** | On `report_finding`, a fingerprint match against an **inherited** (source-task) finding that was dismissed suppresses the re-report, citing the source task; `force_register` overrides. | Triage carries across runs against the same target — OpenHack's persistent triage. | automatic |
+| **Single-writer graph discipline** | All exploration-graph node writes already funnel through one method; when enabled, concurrent writes to the same exploration serialize through a per-exploration lock. | Deterministic write ordering on one graph under concurrent workers — Cairn's single-writer dispatcher pattern. | `ARTEX_GRAPH_SINGLE_WRITER` |
+| **One-line standalone installer** | `scripts/get-artex.sh`: detects OS/arch, resolves the latest release, downloads the platform zip + `SHA256SUMS`, **verifies the checksum before unpacking**, installs and symlinks `artex` onto the PATH — over the signed, 5-platform release the CI already ships (checksums + SBOM + provenance). | `curl … | sh` onboarding for the binary — OpenHack's signed single-binary distribution. | `curl -fsSL …/get-artex.sh \| sh` |
+
+**How it was verified.** Pure decision logic for each item (watchdog verdicts, rotation/no-rotate,
+tiering selection, the `$`-cap trip, the saturation reason + handover text, inherited-dismissal
+selection, the severity gate, the keyed mutex under `-race`, every env parser) is covered by
+deterministic unit tests, green in the pinned Docker toolchain. The full stack was also brought up
+on a real model (DeepSeek V4 Flash via OpenRouter) and ran a task end-to-end. The live-stack
+behaviour of the runtime hooks (retest agent, a saturated worker, concurrent graph writers) is
+wired at the established call sites but, honestly, not independently claimed to have been exercised
+end-to-end.
 
 ### Why this is a defensive/authorized-testing tool, not malware
 
@@ -206,6 +242,48 @@ PentestGPT focus on **advice**. ARTEX aims to be an autonomous operator that sti
 acts** and **keeps the evidence** — and this edition now matches that methodology breadth as
 *governed, executable* skills. The governance layer is the main differentiator: capability grows
 only as fast as an operator classifies it.
+
+#### Head-to-head with the other autonomous pentest engines
+
+Beyond the archetypes above, this edition was measured feature-by-feature against three concrete
+projects — **sapper-v2** (`N1nEmAn/sapper-v2`, an autonomous pentest "legion"), **Cairn**
+(`oritera/Cairn`, an AI state-space search engine) and **OpenHack** (`openhackai/OpenHack`, an
+open-source pentest harness) — plus **Strix** (direct-ingestion / CI-gate workflow). The full
+working notes are in [`docs/COMPETITIVE-GAPS-SAPPER-CAIRN-OPENHACK.md`](docs/COMPETITIVE-GAPS-SAPPER-CAIRN-OPENHACK.md).
+The capabilities each one did better have now been implemented in ARTEX (verify yourself; these
+projects evolve and ARTEX is not affiliated with any of them):
+
+| Capability | sapper-v2 | Cairn | OpenHack | **ARTEX (this edition)** |
+|---|:---:|:---:|:---:|:---:|
+| Long-run watchdog / auto-recovery | ✅ relaunch + key-rotation | ⚠️ | ⚠️ checkpoints | ✅ **closed** — supervisor loop |
+| API key-pool rotation | ✅ `SAPPER_KEY_POOL` | ❌ | ❌ | ✅ **closed** — `ARTEX_LLM_KEY_POOL` |
+| Per-role model tiering (cost) | ✅ elite/cheap | ⚠️ | ⚠️ per-provider | ✅ **closed** — `ARTEX_LLM_ROLE_TIERING` |
+| Context-saturation handover | ✅ successor playbook | ⚠️ | ❌ | ✅ **closed** — handover hint |
+| Native source-code scan (SAST) | ❌ | ❌ | ✅ source mode | ✅ **closed** — `source-scan` skill |
+| Independent 2nd-agent finding validation | ⚠️ | ⚠️ | ✅ | ✅ **closed** — auto-retest |
+| Dollar spend cap | ⚠️ budget | ❌ | ✅ `$`/time | ✅ **closed** — `ARTEX_LLM_DOLLAR_CAP` |
+| Single-writer graph dispatcher | ⚠️ | ✅ | ⚠️ | ✅ **closed** — per-exploration lock |
+| Persistent triage / resume across scans | ⚠️ handover | ⚠️ | ✅ | ✅ **closed** — inherited triage + archive/restore |
+| Human-in-the-loop as injectable data | ⚠️ | ✅ Hints | ⚠️ approvals | ✅ hints + first-class approvals |
+| Standalone binary + 1-line installer | ⚠️ Docker tarball | ❌ | ✅ signed, 6 targets | ✅ **closed** — signed 5-target + `get-artex.sh` |
+| CI exit-code + `--fail-on` | ❌ | ❌ | ✅ | ✅ SARIF + gate |
+| LLM provider breadth | ⚠️ | ⚠️ 3 CLIs | ✅ ~20 | ✅ alias router (OpenRouter/DeepSeek/Groq/…) |
+| Scope / deny / confinement | ⚠️ | ⚠️ | ✅ egress proxy | ✅ **strongest** (governance moat) |
+| Evidence report | ⚠️ templates | ❌ | ✅ | ✅ **+ compliance mapping** |
+| Direct agent↔agent coordination | ✅ tmux "Language" | ❌ (blackboard) | ❌ | ⚠️ shared graph (by design) |
+| Subscription login (no API key) | ⚠️ via CLI | ✅ | ✅ Codex/Claude Code | ❌ deferred (design only) |
+| Attribution header in traffic | ⚠️ proposed | ❌ | ✅ `X-OpenHack-Engagement` | ❌ deferred by choice (would change target-visible traffic) |
+| General-purpose beyond pentest | ⚠️ | ✅ math/CTF/VR | ❌ | ❌ (pentest-focused) |
+
+Legend: ✅ has it prominently · ⚠️ partial/indirect · ❌ none. Of the gaps these projects exposed,
+ARTEX has now **closed every autonomy/quality one** except three it declines on purpose: direct
+agent-to-agent chatter (ARTEX coordinates through the shared exploration graph, which stays
+auditable), API-key-free subscription login (kept as a design — it moves credential handling into a
+third-party CLI), and the outbound **attribution header** (it changes target-visible traffic and
+fights the stealth profile, so it stays an explicit per-engagement choice, not a default). Against
+**Strix**'s point-and-run story, ARTEX already ships the same pieces — direct target ingestion, the
+PR/CI gate with SARIF, governed autofix, compliance mapping, broad provider support, a 5-minute
+demo and a reproducible benchmark (see the two tables above).
 
 ---
 
