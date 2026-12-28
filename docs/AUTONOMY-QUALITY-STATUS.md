@@ -9,20 +9,38 @@ pass (verified in Docker `golang:1.26.12-bookworm`). Items needing a live LLM +
 PostgreSQL + running worker to verify end-to-end are marked **Core done (wiring
 pending)** or **Designed** — not claimed as finished.
 
-## Done (built + tested as units)
+## Done (wired into the engine + tested)
 
-- **#2 Key-pool rotation** — `llmpool/keypool.go`. Rotates across a profile's API
-  keys on a key-specific error (429/401/402/quota) only. `ParseKeyPool` reads
-  `ARTEX_LLM_KEY_POOL`. Complements the existing cross-profile failover.
-- **#4 Per-role model tiering** — `agent/tiering.go`. `SelectModelForRole` sends
-  strong roles (planner/commander) to the costliest configured model, volume
-  roles to the cheapest; unpriced → keep operator order.
-- **#8 Dollar spend cap** — `agent/pricing.go`. Versioned price table +
-  `CostUSD` / `EstimateCostUSD` / `DollarCapExceeded`. Unpriced models never trip
-  the dollar cap (token/turn/time budgets still apply).
+Each is behind its own env switch and **off by default** — no behaviour change
+until an operator opts in. All three fold into paths the engine already drives.
+
+- **#2 Key-pool rotation** — `ARTEX_LLM_KEY_POOL`. `agent/keyrotate.go`
+  (`keyRotatingProvider`) wraps a single-key provider with a `KeyPool`; a
+  key-specific error (401/402/429/quota, via `llmpolicy.ShouldRotateKey`) rotates
+  to the next key, rebuilds the provider through `Config.newSingleProvider` and
+  retries (one try per key). Never rotates on 400/5xx/refusal. `Config.APIKeyPool`
+  (comparable string) + `FromEnv`; `NewProvider` wraps only when >1 key.
+  `keypool.go` moved `llmpool → llmpolicy` (leaf) to avoid an import cycle.
+- **#4 Per-role model tiering** — `ARTEX_LLM_ROLE_TIERING`. `agent/tiering.go`
+  `SelectProfileForRole`; wired in `server/task_llm.go` `currentFor`: with a
+  multi-profile chain and no pin or explicit per-role binding, a strong role
+  (planner) takes the costliest ready profile, a volume role (worker) the
+  cheapest. Explicit bindings still win; a single-profile chain is untouched.
+- **#8 Dollar spend cap** — `ARTEX_LLM_DOLLAR_CAP`, priced at
+  `ARTEX_LLM_COST_MODEL` (else `ARTEX_LLM_MODEL`). `agent/budget.go`
+  `BudgetLedger` prices its folded token total; on reaching the cap it folds into
+  the existing `HardExhausted`/`Plan`/`Dispatch` gates, so the planner provider
+  stops before the next request. Unpriced model → inert (token/turn/time budgets
+  still apply). A positive cap creates a ledger even with no token budget. Wired
+  at the single ledger-creation site (`server/engine_budget.go`).
 - **#6 Native SAST — file walk** — `ingest/sourcefiles.go` (`ScanCodeFilesFS`),
   confined + bounded, honors ignores. Plus the **`source-scan` skill** with the
   challenge-and-validate loop (also covers #5 as methodology).
+
+Deterministic tests (stub provider / synthetic usage, no live stack) cover each:
+rotation reaching a working key / no-rotate on 400 / exhausting all keys /
+pre-content stream rotation; tiering selection + no-op cases; the $-cap
+trip+gates / unpriced inertness; and all three env parsers.
 
 ## Already present in ARTEX (no work needed)
 
@@ -31,17 +49,15 @@ pending)** or **Designed** — not claimed as finished.
   on the next round (`agent/tools.go` `ListByKind(db.KindHint, …)`). Cairn's
   "Hints" primitive already exists here.
 
-## Core done, wiring pending (needs the running stack to verify end-to-end)
+## Live end-to-end check (whole stack, real model)
 
-These are libraries ready to call; the remaining step touches the live engine/LLM
-retry loop, which cannot be verified without a running stack + credentials.
-
-- **#2 wiring**: call `KeyPool.RotateOn(err)` in the provider retry path and read
-  `ARTEX_LLM_KEY_POOL` when building a profile's provider.
-- **#4 wiring**: apply `SelectModelForRole` when choosing the profile for a
-  planner vs a worker intent (the profile chain in `agent`/`llmpool`).
-- **#8 wiring**: evaluate `DollarCapExceeded(model, spend.Tokens, capUSD)` beside
-  the token/turn budget check in `agent/budget.go`, with `capUSD` a task field.
+The full stack was brought up (panel + PostgreSQL + runner) and configured with
+**DeepSeek V4 Flash via OpenRouter**. Verified: `POST /api/llm/test` round-trips
+to DeepSeek (`ok`, reply "OK"); a real task decomposed its goal, issued a seed
+intent and ran a worker, consuming **24 DeepSeek calls / ~407k tokens** recorded
+in the per-model ledger. This exercises the engine → provider path the three
+cores above hook into. (The three switches default off, so this run used none of
+them; they are verified by the deterministic tests, which do not need the stack.)
 
 ## Designed, not yet implemented (deep runtime work)
 
@@ -76,8 +92,7 @@ sketched here so the next pass is mechanical, not exploratory.
 
 ## Verification note
 
-All **Done** items: `go build` + `go test` green in the pinned Docker toolchain
-(host has no Go). The **wiring** and **designed** items are intentionally not
-claimed as working end-to-end, because that requires a live LLM, PostgreSQL and a
-running worker — which this environment cannot exercise. Next pass should wire the
-three cores first (small, high-value) with tests against a running stack.
+All **Done** items: `go build ./...` + `go vet` + `go test` green in the pinned
+Docker toolchain (host has no Go), plus the live DeepSeek run above. The
+**designed** items remain deep runtime work (task-engine / worker lifecycle) and
+are intentionally not claimed as working end-to-end.
