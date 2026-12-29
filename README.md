@@ -1,25 +1,4 @@
-<div align="center">
-
-<img src="web/public/logo.svg" width="84" alt="ARTEX logo" />
-
-# ARTEX
-
-**Autonomous penetration testing that keeps its receipts.**
-
-
-Self-hosted multi-agent offensive security. A planner explores, workers run real tools,
-and every finding stays bound to the assets and HTTP traffic that prove it.
-
-[![Release](https://badgen.net/github/release/BaaRai/ARTEX?label=release&color=6b34db)](https://github.com/BaaRai/ARTEX/releases)
-[![License](https://img.shields.io/github/license/BaaRai/ARTEX?color=6b34db)](LICENSE)
-
-[Quick start](#quick-start) · [Install guide](INSTALL.md) · [How it works](#how-it-works) · [Configuration](#configuration)
-
-</div>
-
----
-
-ARTEX is a self-hosted, LLM-driven penetration testing platform. It is not a chat wrapper around
+4R13X is a self-hosted, LLM-driven penetration testing platform. It is not a chat wrapper around
 a scanner: a planner splits a goal into intents, workers execute them with real tools, and the
 results are written back into **two linked graphs**: one for what you know about the target, one
 for how the test is progressing. Every finding can carry the captured request and response that
