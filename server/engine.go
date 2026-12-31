@@ -178,6 +178,11 @@ type Engine struct {
 	// readiness reports whether a global LLM provider is configured — the signal behind
 	// Ready()/the llm_configured indicator. Wired once at startup; nil → not ready.
 	readiness func() bool
+
+	// Plan #6: target health gate (opt-in, default off). nil = disabled, every
+	// call a no-op. When set, claimNext skips intents whose entire target set is
+	// in a health cooldown, and runIntent feeds the tracker on terminal routing.
+	health *targetHealth
 }
 
 type taskRuntime struct {
@@ -576,7 +581,7 @@ func NewEngine(m *Manager) *Engine {
 	return &Engine{m: m, debounce: 800 * time.Millisecond, bc: NewBroadcaster(),
 		execCancel: map[string]context.CancelCauseFunc{}, execCtx: map[string]context.Context{},
 		work: map[int64]*workExecution{}, steerBox: map[int64][]string{},
-		runtimes: map[string]*taskRuntime{}}
+		runtimes: map[string]*taskRuntime{}, health: newTargetHealth()}
 }
 
 // registerWork records the cancel for the work currently running intentID.
@@ -1877,6 +1882,23 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 		stopReason = db.IntentStopTimeCap
 		log.Printf("[worker %s] intent %d ran out of time (exhausted), wrote back %s after settling", name, intent.ID, wrote)
 	}
+	// Plan #6 (opt-in, default off): feed the target-health gate from the terminal
+	// routing above. A productive done marks the target healthy; a transient blocked
+	// (same classifier as the retry policy) marks it failing. Control-plane outcomes
+	// (exhausted/kill/pause/shutdown — all returned earlier) are never observed, so
+	// only genuine target signals move the gate. No-op when the gate is disabled.
+	if e.health != nil {
+		switch {
+		case state == "done" && err == nil:
+			for _, h := range e.intentHosts(intent) {
+				e.health.observe(h, true)
+			}
+		case state == "blocked" && isRetriableBlock(err):
+			for _, h := range e.intentHosts(intent) {
+				e.health.observe(h, false)
+			}
+		}
+	}
 	// Plan #5 (opt-in, default off): a transient infra failure requeues the intent
 	// instead of leaving it blocked, up to ARTEX_INTENT_RETRY_MAX times. When the
 	// cap is 0 (default) this whole block is skipped, so default behavior is
@@ -2084,12 +2106,51 @@ func sleepCtx(ctx context.Context, d time.Duration) (done bool) {
 func (e *Engine) claimNext(t *Task, name string) (*db.Node, string, time.Time) {
 	fr, _ := t.Store.ReadyFrontier(20)
 	for _, in := range fr {
+		if e.intentHealthBlocked(in) {
+			continue // plan #6: this intent's target set is in a health cooldown; try the next frontier intent
+		}
 		claimedAt := time.Now()
 		if token, _ := t.Store.ClaimIntentToken(in.ID, name); token != "" {
 			return in, token, claimedAt
 		}
 	}
 	return nil, "", time.Time{}
+}
+
+// intentHosts returns the distinct, normalized target hosts of an intent, derived
+// from the same asset set the frontier/coverage logic uses (intentFrontierTargets).
+func (e *Engine) intentHosts(intent *db.Node) []string {
+	_, surfaces := e.intentFrontierTargets(intent)
+	seen := map[string]bool{}
+	var out []string
+	for _, s := range surfaces {
+		if h := healthHost(s); h != "" && !seen[h] {
+			seen[h] = true
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// intentHealthBlocked reports whether every derivable target host of the intent
+// is currently in a health cooldown. An intent with no derivable host, or with at
+// least one healthy target, is never gated — the gate only defers an intent whose
+// whole target set is backing off. Always false when the gate is disabled, so the
+// default path does no extra asset lookups.
+func (e *Engine) intentHealthBlocked(intent *db.Node) bool {
+	if e.health == nil || intent == nil {
+		return false
+	}
+	hosts := e.intentHosts(intent)
+	if len(hosts) == 0 {
+		return false
+	}
+	for _, h := range hosts {
+		if blocked, _ := e.health.blocked(h); !blocked {
+			return false
+		}
+	}
+	return true
 }
 
 func (e *Engine) statefulGuardForTask() *intercept.StatefulTargetGuard {
