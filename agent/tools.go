@@ -1918,6 +1918,62 @@ func (t *ToolSet) recallTarget() actool.CoreTool {
 		})
 }
 
+// linkFindingDependency (plan #11) records that one finding is only reachable
+// because another holds, building an attack chain in the graph.
+func (t *ToolSet) linkFindingDependency() actool.CoreTool {
+	return t.writeExpTool("link_finding_dependency",
+		"Record that one [finding depends on another] (attack chain): the dependent finding is only reachable/exploitable because the prerequisite finding holds. Both ids must be confirmed findings in this task. Use it after reporting findings that build on each other (e.g. an RCE reachable only via a separately-found SSRF).",
+		obj(map[string]any{
+			"dependent_id":    idp("the finding that builds on / is reachable because of the prerequisite."),
+			"prerequisite_id": idp("the finding that must hold for the dependent to be reachable (the earlier step in the chain)."),
+		}),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			var a struct {
+				DependentID    int64 `json:"dependent_id"`
+				PrerequisiteID int64 `json:"prerequisite_id"`
+			}
+			_ = json.Unmarshal(in, &a)
+			if a.DependentID == 0 || a.PrerequisiteID == 0 {
+				return actool.Errorf("both dependent_id and prerequisite_id are required"), nil
+			}
+			if err := t.ts.LinkFindingDependency(a.DependentID, a.PrerequisiteID); err != nil {
+				return actool.Errorf(fmt.Sprintf("link_finding_dependency failed: %v", err)), nil
+			}
+			return actool.Text(fmt.Sprintf("linked: finding %d depends on finding %d", a.DependentID, a.PrerequisiteID)), nil
+		})
+}
+
+// getFindingChain (plan #11) reads a finding's attack-chain neighbours.
+func (t *ToolSet) getFindingChain() actool.CoreTool {
+	return t.readExpTool("get_finding_chain",
+		"Read a finding's [attack chain]: the prerequisite findings it depends on, and the findings that depend on it. Use to understand or report how findings compose into a path.",
+		obj(map[string]any{
+			"finding_id": idp("the finding node id to read the chain around."),
+		}),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			var a struct {
+				FindingID int64 `json:"finding_id"`
+			}
+			_ = json.Unmarshal(in, &a)
+			if a.FindingID == 0 {
+				return actool.Errorf("finding_id is required"), nil
+			}
+			prereqs, err := t.ts.FindingPrerequisites(a.FindingID)
+			if err != nil {
+				return actool.Errorf(fmt.Sprintf("get_finding_chain failed: %v", err)), nil
+			}
+			deps, err := t.ts.FindingDependents(a.FindingID)
+			if err != nil {
+				return actool.Errorf(fmt.Sprintf("get_finding_chain failed: %v", err)), nil
+			}
+			return jsonResult(map[string]any{
+				"finding_id":    a.FindingID,
+				"depends_on":    prereqs,
+				"depended_onby": deps,
+			})
+		})
+}
+
 func (t *ToolSet) listGoals() actool.CoreTool {
 	return t.readExpTool("list_goals", "List task goal nodes. With no arguments, returns up to 100 goals with open goals first. For all older/open goals use state=open, page and limit; that paginated form returns goals,total,has_more,next_page.",
 		listGoalsSchema(),
@@ -3377,6 +3433,8 @@ func (t *ToolSet) PlannerTools() []actool.CoreTool {
 		// report_finding: if the planner itself has confirmed a finding during
 		// situational assessment, it can register it directly (same tool as the worker's).
 		t.addFinding(),
+		// findings chaining (plan #11): declare and read attack chains between findings.
+		t.linkFindingDependency(), t.getFindingChain(),
 		// list_companies: view the company list + scopes + asset counts (to get
 		// company_id / understand attribution scopes).
 		t.listCompanies(),
