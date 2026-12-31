@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -518,6 +519,75 @@ func (t *ToolSet) graphOverview() actool.CoreTool {
 		func(ctx context.Context, _ json.RawMessage) (actool.Result, error) {
 			return jsonResult(t.graphOverviewDataFor(ctx, true))
 		})
+}
+
+// GraphOverviewOrchestratorTool is get_task_graph for the orchestrator: the full
+// graph_overview snapshot with two optional reducers so a long-lived task's
+// overview stays legible. exclude_inherited drops the related_tasks blackboard
+// (which mirrors every direct source task in full, the bulk of a resumed task's
+// payload); summary_only keeps only the counts and the operator/planner signals,
+// dropping the per-node windows (open/recent intents, facts, cold digests,
+// related tasks). Full detail stays reachable via the on-demand read tools.
+func (t *ToolSet) GraphOverviewOrchestratorTool() actool.CoreTool {
+	return t.readExpTool("get_task_graph",
+		"Exploration-graph overview of a task. Optional: summary_only=true returns only counts + operator/planner signals (no per-node windows); exclude_inherited=true drops related_tasks (the inherited source-task blackboard). Use these on long-lived/resumed tasks to cut inherited noise.",
+		obj(map[string]any{
+			"summary_only":      map[string]any{"type": "boolean", "description": "return only counts + operator/planner signals, dropping the per-node windows and related_tasks"},
+			"exclude_inherited": map[string]any{"type": "boolean", "description": "drop related_tasks (the inherited source-task blackboard)"},
+		}),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			var args struct {
+				SummaryOnly      bool `json:"summary_only"`
+				ExcludeInherited bool `json:"exclude_inherited"`
+			}
+			_ = json.Unmarshal(in, &args)
+			data := t.graphOverviewDataFor(ctx, true)
+			if args.ExcludeInherited || args.SummaryOnly {
+				delete(data, "related_tasks")
+			}
+			if args.SummaryOnly {
+				data = summarizeOverview(data)
+			}
+			return jsonResult(data)
+		})
+}
+
+// summarizeOverview reduces a full graph_overview map to a compact snapshot: the
+// task framing, the operator hints/goals/credentials, the headline counts, and
+// the planner signals (unlocked_chains / stagnation_warning / capabilities). It
+// drops the unbounded per-node windows (open/running/recent intents, facts, cold
+// digests, related tasks, coverage detail) that dominate a long-lived task's
+// overview. finding_list is kept (already capped at 10) as the task's top output.
+func summarizeOverview(data map[string]any) map[string]any {
+	keep := []string{
+		"task", "goals", "hints", "task_credentials", "task_credentials_note",
+		"findings_total", "facts", "frontier_open", "frontier_ready",
+		"done_intents_total", "paused_intents_total",
+		"finding_list", "unlocked_chains", "stagnation_warning",
+		"capabilities_held", "capabilities_required", "capabilities_closed",
+	}
+	out := map[string]any{"summary_only": true}
+	for _, k := range keep {
+		if v, ok := data[k]; ok {
+			out[k] = v
+		}
+	}
+	// Live-work windows are dropped; surface their sizes as counts so the planner
+	// still sees there is active/queued work without the per-node payload.
+	out["open_intents_count"] = sliceLen(data["open_intents"])
+	out["running_intents_count"] = sliceLen(data["running_intents"])
+	return out
+}
+
+// sliceLen reports the length of a slice held in an interface, 0 for anything
+// that is not a slice (nil, missing key). Used to turn dropped node windows into
+// counts for the summary_only overview.
+func sliceLen(v any) int {
+	rv := reflect.ValueOf(v)
+	if rv.IsValid() && rv.Kind() == reflect.Slice {
+		return rv.Len()
+	}
+	return 0
 }
 
 // graphOverviewData computes the distilled situational snapshot shared by the

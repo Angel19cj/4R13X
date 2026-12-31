@@ -424,10 +424,14 @@ func (s *Server) toolPauseTask() actool.CoreTool {
 }
 
 func (s *Server) toolGetTaskGraph() actool.CoreTool {
-	return roTool("get_task_graph", "Read the exploration-graph overview of the given task (same as graph_overview: asset counts / frontier / findings / coverage etc.), selecting the task via task_id.",
-		objSchema(map[string]any{"task_id": strParam("task id")}, "task_id"),
+	return roTool("get_task_graph", "Read the exploration-graph overview of the given task (same as graph_overview: asset counts / frontier / findings / coverage etc.), selecting the task via task_id. On long-lived or resumed tasks, pass summary_only=true to get only counts + operator/planner signals (no per-node windows) and/or exclude_inherited=true to drop related_tasks (the inherited source-task blackboard).",
+		objSchema(map[string]any{
+			"task_id":           strParam("task id"),
+			"summary_only":      map[string]any{"type": "boolean", "description": "return only counts + operator/planner signals, dropping the per-node windows and related_tasks"},
+			"exclude_inherited": map[string]any{"type": "boolean", "description": "drop related_tasks (the inherited source-task blackboard)"},
+		}, "task_id"),
 		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
-			return s.delegateToTask(ctx, in, (*agent.ToolSet).GraphOverviewTool)
+			return s.delegateToTask(ctx, in, (*agent.ToolSet).GraphOverviewOrchestratorTool)
 		})
 }
 
