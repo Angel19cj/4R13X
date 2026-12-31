@@ -976,6 +976,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/tasks/{id}/llm/resolution", perm.Authenticated, s.taskLLMResolutionHandler)
 	s.handle(mux, "POST /api/tasks/{id}/intents/{iid}/control", perm.Authenticated, s.controlIntent)
 	s.handle(mux, "POST /api/tasks/{id}/intents/{iid}/messages", perm.Authenticated, s.sendWorkerMessage)
+	s.handle(mux, "POST /api/tasks/{id}/intents/quick-test", perm.Authenticated, s.quickTestIntent) // create+run one intent one-shot, bypassing the planner (plan #17)
 	s.handle(mux, "POST /api/tasks/{id}/intents/{iid}/rerun", perm.Authenticated, s.rerunIntent)    // rerun one blocked/exhausted/stopped intent
 	s.handle(mux, "POST /api/tasks/{id}/intents/rerun-blocked", perm.Authenticated, s.rerunBlocked) // batch-rerun all blocked intents of this task
 	s.handle(mux, "POST /api/active", perm.Authenticated, s.setActive)

@@ -1951,6 +1951,80 @@ func (e *Engine) runDetachedIntent(ctx context.Context, t *Task, intentID int64,
 	return nil
 }
 
+// spawnQuickTest creates one fresh intent and runs it immediately as a one-shot
+// worker run OUTSIDE the pool and WITHOUT the planner (plan #17): the operator (or
+// main agent) gets a direct, targeted probe/PoC without waiting for the planner to
+// synthesize and schedule a direction. It mirrors runDetachedIntent but claims a
+// brand-new open intent (open->running) rather than a paused one. Scope is still
+// enforced: the same asset-interception gate as add_intent runs here, and the
+// egress proxy/sandbox gate execution. Returns the new intent id.
+func (e *Engine) spawnQuickTest(ctx context.Context, t *Task, summary string, assetIDs []int64, phase string, budgetTurns int) (int64, error) {
+	if !e.beginTaskOperation(t.ID) {
+		return 0, fmt.Errorf("task is not accepting work")
+	}
+	release := true
+	defer func() {
+		if release {
+			e.decInflight(t.ID)
+		}
+	}()
+	_, worker := e.snapshotFor(t)
+	if worker == nil {
+		return 0, fmt.Errorf("worker not ready yet")
+	}
+	if _, err := e.budgetFor(t.ID); err != nil {
+		return 0, err
+	}
+	// Scope gate: refuse a one-shot bound to intercepted (out-of-scope) assets, the
+	// same check add_intent enforces, so this path is not a weaker way in.
+	if wTaskID, _ := strconv.ParseInt(t.ID, 10, 64); wTaskID > 0 && len(assetIDs) > 0 && e.m != nil && e.m.assets != nil {
+		hits, err := e.m.assets.CheckAssetsIntercept(wTaskID, assetIDs)
+		if err != nil {
+			return 0, fmt.Errorf("asset interception check failed: %w", err)
+		}
+		if len(hits) > 0 {
+			return 0, fmt.Errorf("the assets bound to this one-shot test failed the test-scope check: %s", hits[0].Describe())
+		}
+	}
+	payload := map[string]any{"summary": summary, "one_shot": true}
+	if phase != "" {
+		payload["phase"] = phase
+	}
+	if budgetTurns > 0 {
+		payload["budget_turns"] = budgetTurns
+	}
+	id, err := t.Store.AddIntent(payload, 8, assetIDs, "oneshot")
+	if err != nil {
+		return 0, err
+	}
+	// Keep lineage intact: anchor the one-shot on the task origin fact so it is not
+	// an orphan in the exploration graph (same rule add_intent applies).
+	if origin, _ := t.Store.OriginFactID(); origin > 0 {
+		_ = t.Store.Link(origin, db.RelDerivedFrom, id)
+	}
+	claimedAt := time.Now()
+	token, err := t.Store.ClaimIntentToken(id, "oneshot")
+	if err != nil {
+		return 0, err
+	}
+	if token == "" {
+		return 0, fmt.Errorf("%w: could not claim the new one-shot intent", db.ErrIntentStateConflict)
+	}
+	node, err := t.Store.GetNode(id)
+	if err != nil {
+		return 0, err
+	}
+	node.State, node.Owner = "running", "oneshot"
+	uid := id
+	e.emitActivity(t, db.Activity{NodeID: &uid, Worker: "user", Kind: "user", Summary: "one-shot test: " + summary, Detail: summary})
+	release = false // ownership of the admission passes to the goroutine
+	go func() {
+		defer e.decInflight(t.ID)
+		e.runIntent(ctx, t, "oneshot", worker, node, token, claimedAt, "", "")
+	}()
+	return id, nil
+}
+
 func taskExecutionPaused(cause error) bool {
 	var abort *agent.AbortCause
 	if !errors.As(cause, &abort) {

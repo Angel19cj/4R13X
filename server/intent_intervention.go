@@ -144,3 +144,79 @@ func (s *Server) sendWorkerMessage(w http.ResponseWriter, r *http.Request) {
 		"request_id": requestID,
 	})
 }
+
+// quickTestIntent creates one intent and runs it immediately as a one-shot worker
+// run, bypassing the planner (plan #17). For a fast, targeted probe or PoC the
+// operator (or main agent) can describe directly, instead of waiting for the
+// planner to synthesize and schedule a direction. Scope gates still apply
+// (CheckAssetsIntercept on the bound assets, plus the egress proxy/sandbox at
+// execution). Optional phase/budget_turns tune the one-shot's turn cap (plan #4).
+func (s *Server) quickTestIntent(w http.ResponseWriter, r *http.Request) {
+	t, ok := s.m.Task(r.PathValue("id"))
+	if !ok {
+		writeErr(w, http.StatusNotFound, "task not found")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxWorkerMessageBytes)
+	var req struct {
+		Summary     string  `json:"summary"`
+		AssetIDs    []int64 `json:"asset_ids"`
+		Phase       string  `json:"phase"`
+		BudgetTurns int     `json:"budget_turns"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeErr(w, http.StatusRequestEntityTooLarge, "Request body too large")
+			return
+		}
+		writeErr(w, http.StatusBadRequest, "bad json: "+err.Error())
+		return
+	}
+	summary := strings.TrimSpace(req.Summary)
+	if summary == "" {
+		writeErr(w, http.StatusBadRequest, "summary cannot be empty")
+		return
+	}
+	if len([]rune(summary)) > 4000 {
+		writeErr(w, http.StatusBadRequest, "summary must not exceed 4000 characters")
+		return
+	}
+
+	// Same runnable-lifecycle guards as sendWorkerMessage: a one-shot still needs a
+	// live task to run in.
+	if s.engine.IsDeleting(t.ID) {
+		writeErr(w, http.StatusConflict, "Task is being deleted; cannot run a one-shot test")
+		return
+	}
+	lifecycle := t.lifecycleSnapshot()
+	switch {
+	case lifecycle.Paused || s.engine.IsPaused(t.ID):
+		writeErr(w, http.StatusConflict, "Task is paused; resume it before running a one-shot test")
+		return
+	case lifecycle.Queued:
+		writeErr(w, http.StatusConflict, "A queued task cannot run a one-shot test yet")
+		return
+	case isTerminalStatus(lifecycle.Status):
+		writeErr(w, http.StatusConflict, "A terminal task cannot run a one-shot test")
+		return
+	case s.engine.isSettling(t.ID):
+		writeErr(w, http.StatusConflict, "Task is settling; cannot run a one-shot test")
+		return
+	}
+
+	id, err := s.engine.spawnQuickTest(s.ctx, t, summary, req.AssetIDs, strings.ToLower(strings.TrimSpace(req.Phase)), req.BudgetTurns)
+	if err != nil {
+		if errors.Is(err, db.ErrIntentStateConflict) {
+			writeErr(w, http.StatusConflict, err.Error())
+			return
+		}
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id":       id,
+		"state":    "running",
+		"one_shot": true,
+	})
+}
