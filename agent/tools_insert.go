@@ -818,7 +818,7 @@ func (t *ToolSet) MainAgentTools() []actool.CoreTool {
 	return []actool.CoreTool{
 		t.networkAccess(), t.graphOverview(), t.listFindings(), t.listFacts(), t.nodeDetail(),
 		t.expandDigest(), // cold-digest §6.1
-		t.getWorkerOutput(), t.getWorkerTrace(), t.searchAllWorkerTraces(), t.addHint(), t.pinDecision(), t.addIntent(),
+		t.getWorkerOutput(), t.getWorkerTrace(), t.searchAllWorkerTraces(), t.workerROI(), t.addHint(), t.pinDecision(), t.addIntent(),
 		// steer_work: the human can inject a course-correction instruction into a running
 		// intent (work) in real time (no interruption, no lost progress).
 		t.steerWorkTool(),

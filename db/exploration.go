@@ -1972,6 +1972,69 @@ func (s *ExplorationStore) TokenStatsByWorker() ([]TokenUsage, error) {
 	GROUP BY worker ORDER BY worker`, s.expID)
 }
 
+// WorkerROIStat is one worker's return-on-investment line: how much it spent
+// (tokens) against what it produced (findings/facts). Plan #18.
+type WorkerROIStat struct {
+	Worker       string `json:"worker"`
+	InputTokens  int    `json:"input_tokens"`
+	OutputTokens int    `json:"output_tokens"`
+	Findings     int    `json:"findings"`
+	Facts        int    `json:"facts"`
+}
+
+// WorkerROI combines per-worker token spend (TokenStatsByWorker) with the per-
+// worker output counts (findings/facts whose origin is that worker) into one ROI
+// view, so an operator sees which workers produced value for their cost. Workers
+// that only spent, or only produced, still appear (zero on the missing side).
+// Sorted by worker name.
+func (s *ExplorationStore) WorkerROI() ([]WorkerROIStat, error) {
+	by := map[string]*WorkerROIStat{}
+	ensure := func(w string) *WorkerROIStat {
+		if by[w] == nil {
+			by[w] = &WorkerROIStat{Worker: w}
+		}
+		return by[w]
+	}
+	tokens, err := s.TokenStatsByWorker()
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range tokens {
+		r := ensure(t.Worker)
+		r.InputTokens = t.InputTokens
+		r.OutputTokens = t.OutputTokens
+	}
+	rows, err := s.db.Query(`SELECT COALESCE(origin,''),
+		COUNT(*) FILTER (WHERE kind='finding'),
+		COUNT(*) FILTER (WHERE kind='fact')
+	FROM exploration_nodes
+	WHERE exploration_id=$1 AND kind IN ('finding','fact')
+	GROUP BY origin`, s.expID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var origin string
+		var findings, facts int
+		if err := rows.Scan(&origin, &findings, &facts); err != nil {
+			return nil, err
+		}
+		r := ensure(origin)
+		r.Findings = findings
+		r.Facts = facts
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]WorkerROIStat, 0, len(by))
+	for _, r := range by {
+		out = append(out, *r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Worker < out[j].Worker })
+	return out, nil
+}
+
 // TokenStatsBySession aggregates every persisted completed run, independent of
 // activity-history pagination. Main/planner use fixed keys; Worker executions use
 // their intent node id, even when a different work#N process handled a retry.

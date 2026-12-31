@@ -1812,9 +1812,9 @@ func (t *ToolSet) spawnFromTemplate() actool.CoreTool {
 	return t.writeExpTool("spawn_from_template",
 		"Seed the frontier from a built-in [playbook] in one call, instead of hand-writing the same opening intents. Each template is an ordered set of exploration directions for a common engagement shape, pre-tagged with phase (adaptive budget) and priority. The generated intents go through the same scope/lease/dedup checks as add_intent. Available templates: "+strings.Join(templateNames(), ", ")+". Use add_intent for anything outside these shapes.",
 		obj(map[string]any{
-			"template":       str("playbook name: one of "+strings.Join(templateNames(), ", ")+" (aliases like web/api/host/ad/recon also resolve)."),
-			"asset_ids":      map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "the [target asset ids] the whole playbook runs against (from list_assets). Applied to every generated intent; leave empty only for pure global recon with no concrete target."},
-			"priority_bias":  intp("optional -10..10 added to every seed's priority (clamped 0..10), to raise or lower the whole playbook at once. Default 0."),
+			"template":      str("playbook name: one of " + strings.Join(templateNames(), ", ") + " (aliases like web/api/host/ad/recon also resolve)."),
+			"asset_ids":     map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "the [target asset ids] the whole playbook runs against (from list_assets). Applied to every generated intent; leave empty only for pure global recon with no concrete target."},
+			"priority_bias": intp("optional -10..10 added to every seed's priority (clamped 0..10), to raise or lower the whole playbook at once. Default 0."),
 		}),
 		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
 			var a struct {
@@ -2440,13 +2440,13 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 			// already dismissed this exact defect. Carry that triage forward:
 			// do not register or re-triage it; the operator's ruling stands.
 			res := map[string]any{
-				"inherited_triage_status":      inh.Status,
-				"matched_finding_id":           inh.FindingID,
-				"matched_finding_node_id":      inh.NodeID,
-				"source_task_id":               inh.SourceTaskID,
-				"dedup_source":                 "inherited_triage",
-				"fingerprint":                  inh.Fingerprint,
-				"evidence_status":              "inherited_triage_not_registered",
+				"inherited_triage_status": inh.Status,
+				"matched_finding_id":      inh.FindingID,
+				"matched_finding_node_id": inh.NodeID,
+				"source_task_id":          inh.SourceTaskID,
+				"dedup_source":            "inherited_triage",
+				"fingerprint":             inh.Fingerprint,
+				"evidence_status":         "inherited_triage_not_registered",
 				"note": fmt.Sprintf("Deterministic fingerprint (%s) matched finding_id %d (exploration node %d) in a prior related run (task %d), which an operator dismissed as %q. "+
 					"That triage is carried forward, so no new finding was created and no re-triage was spent. "+
 					"If this is genuinely a distinct defect or the prior ruling no longer holds, call report_finding again with force_register=true.",
@@ -3259,6 +3259,25 @@ func (t *ToolSet) lockIntent() actool.CoreTool {
 		})
 }
 
+// workerROI reports each worker's return on investment: token spend against the
+// findings/facts it produced (plan #18), so the operator sees which workers are
+// productive for their cost.
+func (t *ToolSet) workerROI() actool.CoreTool {
+	return readTool("worker_roi",
+		"Return per-worker ROI for this task: token spend (input/output) against output produced (findings/facts). Use to see which workers are productive for their cost.",
+		obj(map[string]any{}),
+		func(_ context.Context, _ json.RawMessage) (actool.Result, error) {
+			if t.ts == nil {
+				return actool.Errorf("worker ROI is not available in this context"), nil
+			}
+			stats, err := t.ts.WorkerROI()
+			if err != nil {
+				return actool.Errorf(fmt.Sprintf("worker_roi failed: %v", err)), nil
+			}
+			return jsonResult(map[string]any{"count": len(stats), "workers": stats})
+		})
+}
+
 // killWorkTool lets the planner terminate a single running work (by intent id).
 func (t *ToolSet) killWorkTool() actool.CoreTool {
 	return t.writeExpTool("kill_work", "Terminate a running intent (work). Used to stop off-track/meaningless exploration; the terminated intent is marked stopped and won't be re-claimed automatically. Check what it's doing with get_worker_output before deciding.",
@@ -3624,7 +3643,7 @@ func (t *ToolSet) PlannerTools() []actool.CoreTool {
 		// cold-digest §6.1: restore folded cold nodes (digest body → members → detail).
 		t.expandDigest(),
 		t.getWorkerOutput(), t.getWorkerTrace(), t.searchAllWorkerTraces(), t.listGoals(), t.upsertHypothesis(), t.recordCapability(), t.addIntent(), t.spawnFromTemplate(), t.recallTarget(), t.rememberTarget(), t.vaultLookupCredentials(), t.vaultStoreCredential(), t.siblingFacts(), t.reportPlanningWait(), t.listPlanningContinuations(), t.proveGoal(), t.goalMet(),
-		t.killWorkTool(), t.steerWorkTool(), t.lockIntent(),
+		t.killWorkTool(), t.steerWorkTool(), t.lockIntent(), t.workerROI(),
 		// report_finding: if the planner itself has confirmed a finding during
 		// situational assessment, it can register it directly (same tool as the worker's).
 		t.addFinding(),
