@@ -183,6 +183,11 @@ type Engine struct {
 	// call a no-op. When set, claimNext skips intents whose entire target set is
 	// in a health cooldown, and runIntent feeds the tracker on terminal routing.
 	health *targetHealth
+
+	// Plan #7: pipeline mode (opt-in, default off). When true, claimNext only
+	// claims intents from the earliest pipeline phase still active (recon→scan→
+	// exploit); later-phase intents wait until the earlier phase drains.
+	pipeline bool
 }
 
 type taskRuntime struct {
@@ -581,7 +586,7 @@ func NewEngine(m *Manager) *Engine {
 	return &Engine{m: m, debounce: 800 * time.Millisecond, bc: NewBroadcaster(),
 		execCancel: map[string]context.CancelCauseFunc{}, execCtx: map[string]context.Context{},
 		work: map[int64]*workExecution{}, steerBox: map[int64][]string{},
-		runtimes: map[string]*taskRuntime{}, health: newTargetHealth()}
+		runtimes: map[string]*taskRuntime{}, health: newTargetHealth(), pipeline: pipelineEnabled()}
 }
 
 // registerWork records the cancel for the work currently running intentID.
@@ -2105,9 +2110,15 @@ func sleepCtx(ctx context.Context, d time.Duration) (done bool) {
 // stamps the claim no earlier than that, so its lease is counted from there.
 func (e *Engine) claimNext(t *Task, name string) (*db.Node, string, time.Time) {
 	fr, _ := t.Store.ReadyFrontier(20)
+	minPhase := e.pipelineMinActivePhase(t) // plan #7: -1 unless pipeline mode gates a later phase
 	for _, in := range fr {
 		if e.intentHealthBlocked(in) {
 			continue // plan #6: this intent's target set is in a health cooldown; try the next frontier intent
+		}
+		if minPhase >= 0 {
+			if rank, known := intentPhaseRank(in); known && rank > minPhase {
+				continue // plan #7: an earlier pipeline phase is still active; defer this one
+			}
 		}
 		claimedAt := time.Now()
 		if token, _ := t.Store.ClaimIntentToken(in.ID, name); token != "" {

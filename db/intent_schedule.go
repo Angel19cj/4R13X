@@ -57,6 +57,29 @@ func (s *ExplorationStore) ReadyFrontier(limit int) ([]*Node, error) {
 	return scanNodes(rows)
 }
 
+// ActiveIntentPhases returns the distinct 'phase' payload tags of intents that
+// are still active (open or running) for this exploration. The empty string is
+// included when any active intent has no phase tag. Used by the server's
+// pipeline gate (plan #7) to find the earliest active phase. The order of the
+// returned slice is unspecified.
+func (s *ExplorationStore) ActiveIntentPhases() ([]string, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT COALESCE(payload->>'phase','') FROM exploration_nodes
+ WHERE exploration_id=$1 AND kind='intent' AND state IN ('open','running')`, s.expID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
 func (s *ExplorationStore) CountReadyIntents() (int, error) {
 	var n int
 	err := s.db.QueryRow(`SELECT count(*) FROM exploration_nodes WHERE exploration_id=$1
