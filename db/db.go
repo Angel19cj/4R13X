@@ -485,10 +485,11 @@ var builtinSkillVisibility = map[string][]string{
 	"edr-bypass-re":           {"pentest", "worker"},
 	"rea":                     {"pentest", "worker"},
 	// Workflow, evasion, evidence, automation
-	"adaptive-evasion": {"pentest", "worker"},
-	"stealth-mode":     {"pentest", "worker"},
-	"finding-evidence": {"pentest", "worker"},
-	"playwright-cli":   {"pentest", "worker"},
+	"adaptive-evasion":    {"pentest", "worker"},
+	"stealth-mode":        {"pentest", "worker"},
+	"proxy-aware-testing": {"pentest", "worker"}, // plan #20/#32: distinguish the MITM egress proxy from the target
+	"finding-evidence":    {"pentest", "worker"},
+	"playwright-cli":      {"pentest", "worker"},
 	// Remediation (gated: proposes a reviewed PR, never merges or auto-applies)
 	"autofix": {"pentest", "worker"},
 	// Native source review (SAST) with challenge-and-validate
