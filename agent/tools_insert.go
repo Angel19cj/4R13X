@@ -783,6 +783,8 @@ func (t *ToolSet) WorkerTools() []actool.CoreTool {
 		// Global credential vault (plan #10): reuse credentials recovered in
 		// other tasks against the same host; bank newly recovered ones.
 		t.vaultLookupCredentials(), t.vaultStoreCredential(),
+		// Sibling-task fact sync (plan #9): read live what parallel tasks found.
+		t.siblingFacts(),
 		// Ghidra static analysis (optional sidecar; ARTEX_GHIDRA_URL). The tools
 		// report "not configured" instead of failing when the service is absent.
 		t.ghidraStatus(), t.ghidraAnalyze(), t.ghidraJob(), t.ghidraFunctions(),

@@ -1918,6 +1918,35 @@ func (t *ToolSet) recallTarget() actool.CoreTool {
 		})
 }
 
+// siblingFacts (plan #9) reads facts discovered by sibling tasks (peers that
+// share a source with this task) live, so knowledge auto-syncs across an
+// engagement's parallel tasks without copying rows.
+func (t *ToolSet) siblingFacts() actool.CoreTool {
+	return readTool("sibling_facts",
+		"Read facts discovered by [sibling tasks] — other tasks in this engagement that share a source task with this one — so you reuse what a parallel task already found instead of rediscovering it. Facts are read live and tagged with the sibling task they came from.",
+		obj(map[string]any{
+			"limit": intp("max facts to pull from each sibling task (default 100)."),
+		}),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			if t.as == nil || t.taskID == 0 {
+				return actool.Errorf("sibling facts are not available in this context"), nil
+			}
+			var a struct {
+				Limit int `json:"limit"`
+			}
+			_ = json.Unmarshal(in, &a)
+			facts, err := t.as.DB().SiblingFacts(t.taskID, a.Limit)
+			if err != nil {
+				return actool.Errorf(fmt.Sprintf("sibling_facts failed: %v", err)), nil
+			}
+			items := make([]map[string]any, 0, len(facts))
+			for _, f := range facts {
+				items = append(items, map[string]any{"id": f.ID, "from_task": f.SourceTaskID, "payload": f.Payload})
+			}
+			return jsonResult(map[string]any{"count": len(items), "facts": items})
+		})
+}
+
 // vaultStoreCredential (plan #10) saves a credential into the global, sealed
 // credential vault so it is reusable against the same host in a later task.
 func (t *ToolSet) vaultStoreCredential() actool.CoreTool {
@@ -3479,7 +3508,7 @@ func (t *ToolSet) PlannerTools() []actool.CoreTool {
 		t.networkAccess(), t.graphOverview(), t.leaseStatus(), t.waitForLease(), t.listFindings(), t.listFacts(), t.nodeDetail(), t.knowledgeLookup(),
 		// cold-digest §6.1: restore folded cold nodes (digest body → members → detail).
 		t.expandDigest(),
-		t.getWorkerOutput(), t.getWorkerTrace(), t.searchAllWorkerTraces(), t.listGoals(), t.upsertHypothesis(), t.recordCapability(), t.addIntent(), t.spawnFromTemplate(), t.recallTarget(), t.rememberTarget(), t.vaultLookupCredentials(), t.vaultStoreCredential(), t.reportPlanningWait(), t.listPlanningContinuations(), t.proveGoal(), t.goalMet(),
+		t.getWorkerOutput(), t.getWorkerTrace(), t.searchAllWorkerTraces(), t.listGoals(), t.upsertHypothesis(), t.recordCapability(), t.addIntent(), t.spawnFromTemplate(), t.recallTarget(), t.rememberTarget(), t.vaultLookupCredentials(), t.vaultStoreCredential(), t.siblingFacts(), t.reportPlanningWait(), t.listPlanningContinuations(), t.proveGoal(), t.goalMet(),
 		t.killWorkTool(), t.steerWorkTool(),
 		// report_finding: if the planner itself has confirmed a finding during
 		// situational assessment, it can register it directly (same tool as the worker's).
