@@ -2874,6 +2874,18 @@ func (s *Server) checkModelRoute(ctx context.Context, cfg agent.Config) error {
 // refused), and a redirect is validated and must stay on the configured origin.
 // Every completion provider the server builds uses it, so a stored profile the
 // guard refuses gets no request, and no key, at run time.
+// privacyGatewayEnabled reports the privacy-gateway setting, defaulting to off
+// when the settings store is not wired. guardModelConfig is a pure transport
+// decorator and must stay callable on a bare Server (as unit tests build one,
+// with no live Manager), so the optional privacy gateway is treated as off
+// rather than dereferencing a nil settings store.
+func (s *Server) privacyGatewayEnabled() bool {
+	if s == nil || s.m == nil || s.m.pg == nil {
+		return false
+	}
+	return s.m.pg.GetBool(settingPrivacyGateway, false)
+}
+
 func (s *Server) guardModelConfig(cfg agent.Config) agent.Config {
 	guard := newModelURLGuard(s)
 	checkURL := true
@@ -2889,7 +2901,7 @@ func (s *Server) guardModelConfig(cfg agent.Config) agent.Config {
 	var base http.RoundTripper = &guardedModelTransport{guard: guard, base: s.modelTransport(guard, proxyURL), proxy: proxy, checkURL: checkURL}
 	// Privacy gateway (default off): layer reversible target-IP masking over the
 	// guarded transport. Off = the guarded transport is used unchanged.
-	if s.m.pg.GetBool(settingPrivacyGateway, false) {
+	if s.privacyGatewayEnabled() {
 		base = &privacyModelTransport{inner: base}
 	}
 	cfg.HTTPTransport = base
