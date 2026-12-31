@@ -1791,6 +1791,54 @@ func (t *ToolSet) addIntent() actool.CoreTool {
 		})
 }
 
+// spawnFromTemplate (plan #15) expands a named playbook into a batch of intents
+// in one call. Each seed direction becomes an intent via addOneIntent, so it
+// still passes the scope/lease/dedup/capability gates — the template only saves
+// re-typing the same opening moves (phase + budget + priority) each engagement.
+func (t *ToolSet) spawnFromTemplate() actool.CoreTool {
+	return t.writeExpTool("spawn_from_template",
+		"Seed the frontier from a built-in [playbook] in one call, instead of hand-writing the same opening intents. Each template is an ordered set of exploration directions for a common engagement shape, pre-tagged with phase (adaptive budget) and priority. The generated intents go through the same scope/lease/dedup checks as add_intent. Available templates: "+strings.Join(templateNames(), ", ")+". Use add_intent for anything outside these shapes.",
+		obj(map[string]any{
+			"template":       str("playbook name: one of "+strings.Join(templateNames(), ", ")+" (aliases like web/api/host/ad/recon also resolve)."),
+			"asset_ids":      map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "the [target asset ids] the whole playbook runs against (from list_assets). Applied to every generated intent; leave empty only for pure global recon with no concrete target."},
+			"priority_bias":  intp("optional -10..10 added to every seed's priority (clamped 0..10), to raise or lower the whole playbook at once. Default 0."),
+		}),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			var a struct {
+				Template     string            `json:"template"`
+				AssetIDs     []json.RawMessage `json:"asset_ids"`
+				PriorityBias int               `json:"priority_bias"`
+			}
+			_ = json.Unmarshal(in, &a)
+			tt, ok := lookupTemplate(a.Template)
+			if !ok {
+				return actool.Errorf(fmt.Sprintf("unknown template %q; available: %s", a.Template, strings.Join(templateNames(), ", "))), nil
+			}
+			items := tt.toIntentItems(a.AssetIDs, a.PriorityBias)
+			ids := make([]int64, len(items))
+			errs := map[string]string{}
+			createdAny := false
+			for i, it := range items {
+				id, err := t.addOneIntent(it)
+				if err != nil {
+					errs[strconv.Itoa(i)] = err.Error()
+					continue
+				}
+				ids[i] = id
+				createdAny = true
+				telemetry.PlannerDecision(ctx, t.taskID, t.ts.ID(), id, intentPriorityOrDefault(it.Priority), it.Summary)
+			}
+			if createdAny && t.resumeTask != nil {
+				t.resumeTask()
+			}
+			out := map[string]any{"template": tt.Name, "ids": ids}
+			if len(errs) > 0 {
+				out["errors"] = errs
+			}
+			return jsonResult(out)
+		})
+}
+
 func (t *ToolSet) listGoals() actool.CoreTool {
 	return t.readExpTool("list_goals", "List task goal nodes. With no arguments, returns up to 100 goals with open goals first. For all older/open goals use state=open, page and limit; that paginated form returns goals,total,has_more,next_page.",
 		listGoalsSchema(),
@@ -3245,7 +3293,7 @@ func (t *ToolSet) PlannerTools() []actool.CoreTool {
 		t.networkAccess(), t.graphOverview(), t.leaseStatus(), t.waitForLease(), t.listFindings(), t.listFacts(), t.nodeDetail(), t.knowledgeLookup(),
 		// cold-digest §6.1: restore folded cold nodes (digest body → members → detail).
 		t.expandDigest(),
-		t.getWorkerOutput(), t.getWorkerTrace(), t.searchAllWorkerTraces(), t.listGoals(), t.upsertHypothesis(), t.recordCapability(), t.addIntent(), t.reportPlanningWait(), t.listPlanningContinuations(), t.proveGoal(), t.goalMet(),
+		t.getWorkerOutput(), t.getWorkerTrace(), t.searchAllWorkerTraces(), t.listGoals(), t.upsertHypothesis(), t.recordCapability(), t.addIntent(), t.spawnFromTemplate(), t.reportPlanningWait(), t.listPlanningContinuations(), t.proveGoal(), t.goalMet(),
 		t.killWorkTool(), t.steerWorkTool(),
 		// report_finding: if the planner itself has confirmed a finding during
 		// situational assessment, it can register it directly (same tool as the worker's).
