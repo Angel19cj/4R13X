@@ -155,6 +155,12 @@ type Engine struct {
 
 	plannerRound sync.Map // taskID -> int, planner round counter (for UI round separators)
 
+	// Plan #5: in-memory per-intent auto-retry counter (intentID -> *int64). Only
+	// touched when ARTEX_INTENT_RETRY_MAX>0; bounds how many times a transiently
+	// blocked intent is requeued. Not persisted across restart by design (opt-in,
+	// bounded first cut — see retry_policy.go).
+	retryCnt sync.Map
+
 	// Task-level timeout (see docs/task-timeout-and-settle-design.md):
 	timeoutMu    sync.Map // taskID -> *sync.Mutex, serializes settle entry with timeout mutations and deadline cache updates
 	settling     sync.Map // taskID -> bool, the task has entered the settlement sequence (stop dispatching/claiming intents)
@@ -1870,6 +1876,30 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 		state = "exhausted"
 		stopReason = db.IntentStopTimeCap
 		log.Printf("[worker %s] intent %d ran out of time (exhausted), wrote back %s after settling", name, intent.ID, wrote)
+	}
+	// Plan #5 (opt-in, default off): a transient infra failure requeues the intent
+	// instead of leaving it blocked, up to ARTEX_INTENT_RETRY_MAX times. When the
+	// cap is 0 (default) this whole block is skipped, so default behavior is
+	// unchanged. It settles the claim first (releasing the token cleanly) and then
+	// reopens the node, reusing the existing tested ReopenIntent transition.
+	if state == "blocked" {
+		if max := intentRetryMax(); max > 0 {
+			cp, _ := e.retryCnt.LoadOrStore(intent.ID, new(int64))
+			attempts := int(*cp.(*int64))
+			if shouldRetryIntent(err, attempts, max) {
+				if sErr := t.Store.SettleIntentClaim(intent.ID, token, "blocked"); sErr != nil {
+					log.Printf("[worker %s] task %s intent #%d retry: settle failed: %v", name, t.ID, intent.ID, sErr)
+				} else if reopened, rErr := t.Store.ReopenIntent(intent.ID); rErr != nil {
+					log.Printf("[worker %s] task %s intent #%d retry: reopen failed: %v", name, t.ID, intent.ID, rErr)
+				} else if reopened {
+					*cp.(*int64)++
+					log.Printf("[worker %s] task %s intent #%d transient failure, requeued (retry %d/%d): %v", name, t.ID, intent.ID, attempts+1, max, err)
+					e.touch(t.ID)
+					t.Notify()
+					return true
+				}
+			}
+		}
 	}
 	var stateErr error
 	switch {
