@@ -822,6 +822,8 @@ func (t *ToolSet) MainAgentTools() []actool.CoreTool {
 		// steer_work: the human can inject a course-correction instruction into a running
 		// intent (work) in real time (no interruption, no lost progress).
 		t.steerWorkTool(),
+		// lock_intent: pin an exact operator PoC so the planner cannot kill it (plan #17).
+		t.lockIntent(),
 		// set_goals: the human can add a new final goal to this task at runtime (the
 		// planner re-judges completion accordingly).
 		t.setGoals(),

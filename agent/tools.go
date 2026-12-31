@@ -135,6 +135,11 @@ func compactIntents(ns []*db.Node, parentsOf, yieldsOf map[int64][]int64) []map[
 			m["source_task_id"] = n.SourceTaskID
 			m["inherited"] = true
 		}
+		// locked: an exact operator PoC (plan #17) the planner must run as written and
+		// never kill — surfaced so the planner does not try to re-plan it away.
+		if locked, _ := p["locked"].(bool); locked {
+			m["locked"] = true
+		}
 		// asset_ids is the structured "which assets this direction covers" signal for
 		// dedup; fall back to legacy payload keys (target_ids plural, then target_id
 		// single) so intents stored before the rename still surface their anchors.
@@ -3200,6 +3205,60 @@ func (t *ToolSet) pinDecision() actool.CoreTool {
 		})
 }
 
+// intentLocked reports whether an intent node carries the pinned-PoC lock
+// (plan #17): a locked intent is an exact operator PoC the planner must not kill.
+func intentLocked(n *db.Node) bool {
+	if n == nil {
+		return false
+	}
+	var p struct {
+		Locked bool `json:"locked"`
+	}
+	return json.Unmarshal(n.Payload, &p) == nil && p.Locked
+}
+
+// lockIntent pins an intent as an exact operator PoC (plan #17): a locked intent
+// is run as written and is protected from the planner's kill_work, so a precise
+// proof-of-concept is not terminated or rewritten out from under the operator.
+// Pass locked=false to release it.
+func (t *ToolSet) lockIntent() actool.CoreTool {
+	return t.writeExpTool("lock_intent", "Lock an intent as an exact proof-of-concept: it is protected from the planner's kill_work so a precise PoC is not terminated mid-run. Pass locked=false to unlock. Use after spawn_quick_test / add_intent when the exact steps matter and must not be re-planned away.",
+		obj(map[string]any{
+			"intent_id": idp("the id of the intent to lock (an intent of this task)"),
+			"locked":    map[string]any{"type": "boolean", "description": "true to lock (default), false to unlock"},
+		}, "intent_id"),
+		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
+			var a struct {
+				IntentID json.RawMessage `json:"intent_id"`
+				Locked   *bool           `json:"locked"`
+			}
+			_ = json.Unmarshal(in, &a)
+			id := pid(a.IntentID)
+			if id <= 0 {
+				return actool.Errorf("intent_id is required"), nil
+			}
+			node, err := t.ts.GetNode(id)
+			if err != nil || node == nil || node.Kind != db.KindIntent {
+				return actool.Errorf("intent_id must be an intent of this task"), nil
+			}
+			lock := true
+			if a.Locked != nil {
+				lock = *a.Locked
+			}
+			changed, err := t.ts.SetIntentLocked(id, lock)
+			if err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			if !changed {
+				return actool.Errorf(fmt.Sprintf("intent %d not found in this task", id)), nil
+			}
+			if lock {
+				return actool.Text(fmt.Sprintf("intent %d locked (protected from kill_work)", id)), nil
+			}
+			return actool.Text(fmt.Sprintf("intent %d unlocked", id)), nil
+		})
+}
+
 // killWorkTool lets the planner terminate a single running work (by intent id).
 func (t *ToolSet) killWorkTool() actool.CoreTool {
 	return t.writeExpTool("kill_work", "Terminate a running intent (work). Used to stop off-track/meaningless exploration; the terminated intent is marked stopped and won't be re-claimed automatically. Check what it's doing with get_worker_output before deciding.",
@@ -3219,6 +3278,10 @@ func (t *ToolSet) killWorkTool() actool.CoreTool {
 			node, err := t.ts.GetNode(id)
 			if err != nil || node == nil || node.Kind != db.KindIntent {
 				return actool.Errorf("intent_id must be an intent of this task (related-task intents are read-only)"), nil
+			}
+			// Plan #17: a locked intent is an exact operator PoC — never kill it.
+			if intentLocked(node) {
+				return actool.Errorf(fmt.Sprintf("intent %d is locked as an exact PoC and cannot be killed; unlock it with lock_intent(locked=false) first if termination is really intended", id)), nil
 			}
 			if err := t.killWork(id); err != nil {
 				return actool.Errorf(err.Error()), nil
@@ -3561,7 +3624,7 @@ func (t *ToolSet) PlannerTools() []actool.CoreTool {
 		// cold-digest §6.1: restore folded cold nodes (digest body → members → detail).
 		t.expandDigest(),
 		t.getWorkerOutput(), t.getWorkerTrace(), t.searchAllWorkerTraces(), t.listGoals(), t.upsertHypothesis(), t.recordCapability(), t.addIntent(), t.spawnFromTemplate(), t.recallTarget(), t.rememberTarget(), t.vaultLookupCredentials(), t.vaultStoreCredential(), t.siblingFacts(), t.reportPlanningWait(), t.listPlanningContinuations(), t.proveGoal(), t.goalMet(),
-		t.killWorkTool(), t.steerWorkTool(),
+		t.killWorkTool(), t.steerWorkTool(), t.lockIntent(),
 		// report_finding: if the planner itself has confirmed a finding during
 		// situational assessment, it can register it directly (same tool as the worker's).
 		t.addFinding(),

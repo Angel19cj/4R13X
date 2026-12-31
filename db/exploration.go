@@ -537,6 +537,20 @@ WHERE exploration_id=$1 AND kind='intent' AND state='blocked'`, s.expID)
 	return n, nil
 }
 
+// SetIntentLocked stamps (or clears) the payload 'locked' flag on one intent
+// (plan #17). A locked intent is an exact operator PoC the planner must not
+// terminate; kill_work refuses it. Returns whether a row changed.
+func (s *ExplorationStore) SetIntentLocked(id int64, locked bool) (bool, error) {
+	res, err := s.db.Exec(`UPDATE exploration_nodes
+SET payload = jsonb_set(payload, '{locked}', to_jsonb($3::boolean)), content_version=content_version+1
+WHERE id=$1 AND exploration_id=$2 AND kind='intent'`, id, s.expID, locked)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
 func (s *ExplorationStore) SetIntentState(id int64, state string) error {
 	// terminal states stamp completed_at; reopening (back to open/running) clears it.
 	terminal := state == "done" || state == "blocked" || state == "exhausted" || state == "stopped"
