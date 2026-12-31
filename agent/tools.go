@@ -156,6 +156,54 @@ func compactIntents(ns []*db.Node, parentsOf, yieldsOf map[int64][]int64) []map[
 	return out
 }
 
+// hintDirective classifies an operator hint's control tag so the planner treats
+// it as executable guidance, not just prose (plan #13). Tags are case-insensitive
+// and bracketed ([TAG], [TAG=v], [TAG ...]) or the TYPE=TAG form:
+//
+//	[DIRECTIVE]/[INSTRUCTION]/[MUST] → "directive" (mandatory this round)
+//	[FORBID]/[NEVER]/[PROHIBITED]    → "forbid"    (never do this)
+//	[PRIORITY]/[FOCUS]/[URGENT]      → "priority"  (raise above other work)
+//	[INFO]/[NOTE]/[FYI]              → "info"      (context only, non-binding)
+//
+// PRIORITY=high|medium|low (or a bare [HIGH]/[LOW]/[MEDIUM]) sets the priority.
+// Returns ("","") for an untagged hint, which stays a plain advisory note.
+func hintDirective(text string) (directive, priority string) {
+	up := strings.ToUpper(text)
+	has := func(tags ...string) bool {
+		for _, tg := range tags {
+			if strings.Contains(up, "["+tg+"]") || strings.Contains(up, "["+tg+" ") ||
+				strings.Contains(up, "["+tg+"=") || strings.Contains(up, "TYPE="+tg) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("DIRECTIVE", "INSTRUCTION", "MUST", "REQUIRED"):
+		directive = "directive"
+	case has("FORBID", "FORBIDDEN", "PROHIBITED", "NEVER"):
+		directive = "forbid"
+	case has("PRIORITY", "FOCUS", "URGENT"):
+		directive = "priority"
+	case has("INFO", "NOTE", "FYI", "CONTEXT"):
+		directive = "info"
+	}
+	switch {
+	case strings.Contains(up, "PRIORITY=HIGH") || has("HIGH", "URGENT"):
+		priority = "high"
+	case strings.Contains(up, "PRIORITY=LOW") || has("LOW"):
+		priority = "low"
+	case strings.Contains(up, "PRIORITY=MEDIUM") || has("MEDIUM"):
+		priority = "medium"
+	}
+	return
+}
+
+// hintsLegend explains the directive/forbid/priority semantics so the planner
+// knows a tagged hint is binding, not advisory. Emitted only when a tagged hint
+// is present (plan #13).
+const hintsLegend = "A hint's directive field is binding operator guidance: directive=carry it out this round; forbid=never do this (hard constraint, overrides other intents); priority=raise this above other work; info=context only. Honor directive/forbid before pursuing your own frontier picks."
+
 // ToolSet exposes the PG-backed dual graph (asset + exploration) to an LLM agent.
 // One ToolSet is created per planner/worker run; per-run signals live here.
 type ToolSet struct {
@@ -631,6 +679,7 @@ func (t *ToolSet) overviewTaskFields(ctx context.Context) map[string]any {
 	// intents (otherwise they'd be write-only).
 	hints, _ := t.ts.ListByKind(db.KindHint, 50)
 	hsum := make([]map[string]any, 0, len(hints))
+	haveDirectiveHint := false
 	for _, h := range hints {
 		var p map[string]any
 		_ = json.Unmarshal(h.Payload, &p)
@@ -640,9 +689,23 @@ func (t *ToolSet) overviewTaskFields(ctx context.Context) map[string]any {
 		if findingTrafficBindingEnabled() && p["traffic_refs"] != nil {
 			hint["traffic_refs"] = p["traffic_refs"]
 		}
+		// Executable hints (plan #13): classify the control tag so the planner acts
+		// on directive/forbid/priority instead of parsing prose.
+		if txt, _ := p["text"].(string); txt != "" {
+			if dir, prio := hintDirective(txt); dir != "" {
+				hint["directive"] = dir
+				if prio != "" {
+					hint["priority"] = prio
+				}
+				haveDirectiveHint = true
+			}
+		}
 		hsum = append(hsum, hint)
 	}
 	out["hints"] = hsum
+	if haveDirectiveHint {
+		out["hints_legend"] = hintsLegend
+	}
 	// the original task (root) so the planner always has it, not just the
 	// decomposed goals.
 	if description, goal, err := t.ts.Root(); err == nil {
