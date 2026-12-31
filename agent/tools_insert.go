@@ -780,6 +780,9 @@ func (t *ToolSet) WorkerTools() []actool.CoreTool {
 		// host before re-probing, and remember durable facts for later tasks /
 		// sibling workers.
 		t.recallTarget(), t.rememberTarget(),
+		// Global credential vault (plan #10): reuse credentials recovered in
+		// other tasks against the same host; bank newly recovered ones.
+		t.vaultLookupCredentials(), t.vaultStoreCredential(),
 		// Ghidra static analysis (optional sidecar; ARTEX_GHIDRA_URL). The tools
 		// report "not configured" instead of failing when the service is absent.
 		t.ghidraStatus(), t.ghidraAnalyze(), t.ghidraJob(), t.ghidraFunctions(),

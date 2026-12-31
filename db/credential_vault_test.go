@@ -1,11 +1,22 @@
 package db
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"testing"
 	"time"
 )
+
+// vaultTestSecrets initializes at-rest sealing with the shared test key so vault
+// rows this test seals stay mutually decryptable with the rest of the suite.
+func vaultTestSecrets(t *testing.T, d *DB) {
+	t.Helper()
+	t.Setenv(secretKeyEnv, base64.StdEncoding.EncodeToString(testSecretKey))
+	if err := d.InitSecrets(t.TempDir()); err != nil {
+		t.Fatalf("InitSecrets: %v", err)
+	}
+}
 
 func TestCredentialVaultRoundTrip(t *testing.T) {
 	d, err := Open(testDSN(t))
@@ -13,6 +24,7 @@ func TestCredentialVaultRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
+	vaultTestSecrets(t, d)
 	host := fmt.Sprintf("vault-%d.example.com", time.Now().UnixNano())
 
 	c, err := d.PutVaultCredential(" "+host+" ", "admin", "s3cr3t!", "password", 99, "found via default creds")
@@ -71,6 +83,7 @@ func TestCredentialVaultValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
+	vaultTestSecrets(t, d)
 	if _, err := d.PutVaultCredential("", "u", "s", "password", 0, ""); !errors.Is(err, ErrVaultInvalid) {
 		t.Fatalf("empty host should be ErrVaultInvalid, got %v", err)
 	}

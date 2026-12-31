@@ -1918,6 +1918,57 @@ func (t *ToolSet) recallTarget() actool.CoreTool {
 		})
 }
 
+// vaultStoreCredential (plan #10) saves a credential into the global, sealed
+// credential vault so it is reusable against the same host in a later task.
+func (t *ToolSet) vaultStoreCredential() actool.CoreTool {
+	return writeTool("vault_store_credential",
+		"Save a credential into the global [credential vault], reusable against the same host in later tasks (sealed at rest). Use for credentials recovered during exploitation (cracked passwords, NT hashes, API tokens, keys). For user-declared test accounts scoped to this task, use save_task_credential instead.",
+		obj(map[string]any{
+			"host":     str("the host the credential works against."),
+			"username": str("the account/username (may be empty for a bare token/key)."),
+			"secret":   str("the secret value: password, hash, token, or key material."),
+			"kind":     str("one of password / hash / token / key (default password)."),
+			"note":     str("optional short note on where/how it was obtained."),
+		}),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			if t.as == nil {
+				return actool.Errorf("credential vault is not available in this context"), nil
+			}
+			var a struct {
+				Host, Username, Secret, Kind, Note string
+			}
+			_ = json.Unmarshal(in, &a)
+			c, err := t.as.DB().PutVaultCredential(a.Host, a.Username, a.Secret, a.Kind, t.taskID, a.Note)
+			if err != nil {
+				return actool.Errorf(fmt.Sprintf("vault_store_credential failed: %v", err)), nil
+			}
+			return jsonResult(map[string]any{"id": c.ID, "host": c.Host, "username": c.Username, "kind": c.Kind})
+		})
+}
+
+// vaultLookupCredentials (plan #10) reads credentials already known for a host.
+func (t *ToolSet) vaultLookupCredentials() actool.CoreTool {
+	return readTool("vault_lookup_credentials",
+		"Read credentials already known for a [host] from the global credential vault (recovered by this or earlier tasks), to reuse instead of re-cracking. Returns decrypted secrets for use against the target.",
+		obj(map[string]any{
+			"host": str("the host to look up credentials for."),
+		}),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			if t.as == nil {
+				return actool.Errorf("credential vault is not available in this context"), nil
+			}
+			var a struct {
+				Host string `json:"host"`
+			}
+			_ = json.Unmarshal(in, &a)
+			creds, err := t.as.DB().VaultCredentials(a.Host)
+			if err != nil {
+				return actool.Errorf(fmt.Sprintf("vault_lookup_credentials failed: %v", err)), nil
+			}
+			return jsonResult(map[string]any{"host": a.Host, "count": len(creds), "credentials": creds})
+		})
+}
+
 // linkFindingDependency (plan #11) records that one finding is only reachable
 // because another holds, building an attack chain in the graph.
 func (t *ToolSet) linkFindingDependency() actool.CoreTool {
@@ -3428,7 +3479,7 @@ func (t *ToolSet) PlannerTools() []actool.CoreTool {
 		t.networkAccess(), t.graphOverview(), t.leaseStatus(), t.waitForLease(), t.listFindings(), t.listFacts(), t.nodeDetail(), t.knowledgeLookup(),
 		// cold-digest §6.1: restore folded cold nodes (digest body → members → detail).
 		t.expandDigest(),
-		t.getWorkerOutput(), t.getWorkerTrace(), t.searchAllWorkerTraces(), t.listGoals(), t.upsertHypothesis(), t.recordCapability(), t.addIntent(), t.spawnFromTemplate(), t.recallTarget(), t.rememberTarget(), t.reportPlanningWait(), t.listPlanningContinuations(), t.proveGoal(), t.goalMet(),
+		t.getWorkerOutput(), t.getWorkerTrace(), t.searchAllWorkerTraces(), t.listGoals(), t.upsertHypothesis(), t.recordCapability(), t.addIntent(), t.spawnFromTemplate(), t.recallTarget(), t.rememberTarget(), t.vaultLookupCredentials(), t.vaultStoreCredential(), t.reportPlanningWait(), t.listPlanningContinuations(), t.proveGoal(), t.goalMet(),
 		t.killWorkTool(), t.steerWorkTool(),
 		// report_finding: if the planner itself has confirmed a finding during
 		// situational assessment, it can register it directly (same tool as the worker's).
