@@ -9,7 +9,19 @@ import (
 	"unicode/utf8"
 )
 
-const IntentBlockedLLMQuota = "llm_quota_exhausted"
+// Typed intent stop reasons, stored in the blocked_reason column for any
+// non-normal terminal state (blocked/exhausted/stopped). They let the planner
+// overview and the retry queue act on a machine-readable cause instead of
+// parsing the activity prose. IntentBlockedLLMQuota is the original blocked
+// reason; the IntentStop* values tag an exhausted/stopped intent.
+const (
+	IntentBlockedLLMQuota = "llm_quota_exhausted"
+	IntentStopTurnCap     = "turn_cap"         // hit the per-run turn cap, not true completion
+	IntentStopTimeCap     = "time_cap"         // ran out of time / ended by task-timeout settlement
+	IntentStopPollLoop    = "poll_loop"        // repeated identical polling with no progress
+	IntentStopSweepLoop   = "value_sweep_loop" // repeated value-sweep with no new information
+	IntentStopFailLoop    = "fail_loop"        // repeated tool failure
+)
 
 // TaskLLMProfile is one ordered entry in a task's explicit failover chain.
 type TaskLLMProfile struct {

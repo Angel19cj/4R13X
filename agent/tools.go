@@ -124,6 +124,13 @@ func compactIntents(ns []*db.Node, parentsOf, yieldsOf map[int64][]int64) []map[
 		var p map[string]any
 		_ = json.Unmarshal(n.Payload, &p)
 		m := map[string]any{"id": n.ID, "summary": p["summary"], "state": n.State}
+		// stop_reason: the typed cause of a non-normal terminal state (turn_cap /
+		// time_cap / poll_loop / value_sweep_loop / fail_loop / llm_quota_exhausted),
+		// so the planner reads why a direction stopped instead of guessing from a bare
+		// "exhausted"/"blocked" (plan #3). Empty on done/normal intents.
+		if n.BlockedReason != "" {
+			m["stop_reason"] = n.BlockedReason
+		}
 		if n.Inherited {
 			m["source_task_id"] = n.SourceTaskID
 			m["inherited"] = true

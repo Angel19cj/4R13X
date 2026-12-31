@@ -1717,7 +1717,7 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 	}
 	if errors.Is(err, agent.ErrSweepLoopDetected) || errors.Is(workCause, agent.ErrSweepLoopDetected) {
 		if t.turbo.Load() {
-			if perr := t.Store.SettleIntentClaim(intent.ID, token, "exhausted"); perr != nil {
+			if perr := t.Store.SettleIntentClaimWithReason(intent.ID, token, "exhausted", db.IntentStopSweepLoop); perr != nil {
 				log.Printf("[worker %s] task %s intent #%d failed to exhaust after sweep loop: %v", name, t.ID, intent.ID, perr)
 				return true
 			}
@@ -1743,7 +1743,7 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 	}
 	if errors.Is(err, agent.ErrPollLoopDetected) || errors.Is(workCause, agent.ErrPollLoopDetected) {
 		if t.turbo.Load() {
-			if perr := t.Store.SettleIntentClaim(intent.ID, token, "exhausted"); perr != nil {
+			if perr := t.Store.SettleIntentClaimWithReason(intent.ID, token, "exhausted", db.IntentStopPollLoop); perr != nil {
 				log.Printf("[worker %s] task %s intent #%d failed to exhaust after poll loop: %v", name, t.ID, intent.ID, perr)
 				return true
 			}
@@ -1772,7 +1772,7 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 			errors.As(workCause, &ferr)
 		}
 		if t.turbo.Load() {
-			if perr := t.Store.SettleIntentClaim(intent.ID, token, "exhausted"); perr != nil {
+			if perr := t.Store.SettleIntentClaimWithReason(intent.ID, token, "exhausted", db.IntentStopFailLoop); perr != nil {
 				log.Printf("[worker %s] task %s intent #%d failed to exhaust after failure loop: %v", name, t.ID, intent.ID, perr)
 				return true
 			}
@@ -1818,7 +1818,7 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 	// The hard-fallback cancel of task-timeout settlement (not pause, not kill) cancelled
 	// this run → classify it as exhausted (settled), not mislabeled blocked. By then the worker has usually written its result back during the settlement phase.
 	if ectx.Err() != nil && e.isSettling(t.ID) {
-		if err := t.Store.SettleIntentClaim(intent.ID, token, "exhausted"); err != nil {
+		if err := t.Store.SettleIntentClaimWithReason(intent.ID, token, "exhausted", db.IntentStopTimeCap); err != nil {
 			log.Printf("[worker %s] task %s intent #%d failed to persist the timeout-settlement state: %v", name, t.ID, intent.ID, err)
 		}
 		log.Printf("[worker %s] task %s intent #%d ended by task-timeout settlement (exhausted), wrote back %s", name, t.ID, intent.ID, wrote)
@@ -1858,20 +1858,26 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 	// Terminal routing: hitting the turn cap is not completion. max_turns → exhausted
 	// (so the planner knows this direction was tried but not truly finished and needs a different angle, instead of skipping it forever as covered); error → blocked; normal → done.
 	state := "done"
+	stopReason := "" // typed reason recorded on a non-normal terminal state (plan #3)
 	switch {
 	case err != nil:
 		state = "blocked"
 	case reason == harness.ReasonMaxTurns:
 		state = "exhausted"
+		stopReason = db.IntentStopTurnCap
 		log.Printf("[worker %s] intent %d hit the turn cap (exhausted), wrote back %s", name, intent.ID, wrote)
 	case reason == harness.ReasonTimeout:
 		state = "exhausted"
+		stopReason = db.IntentStopTimeCap
 		log.Printf("[worker %s] intent %d ran out of time (exhausted), wrote back %s after settling", name, intent.ID, wrote)
 	}
 	var stateErr error
-	if state == "blocked" && isTaskLLMChainExhausted(err) {
+	switch {
+	case state == "blocked" && isTaskLLMChainExhausted(err):
 		stateErr = t.Store.SettleIntentClaimBlocked(intent.ID, token, db.IntentBlockedLLMQuota)
-	} else {
+	case stopReason != "":
+		stateErr = t.Store.SettleIntentClaimWithReason(intent.ID, token, state, stopReason)
+	default:
 		stateErr = t.Store.SettleIntentClaim(intent.ID, token, state)
 	}
 	if stateErr != nil {

@@ -1464,14 +1464,24 @@ WHERE id=$2 AND exploration_id=$3 AND kind='intent' AND state='running' AND uncl
 	return s.settleIntentClaimResult(id, token, res, err)
 }
 
+// SettleIntentClaimWithReason settles a running intent to a terminal state and
+// records a typed stop reason in blocked_reason, under the same token fence as
+// SettleIntentClaim. It generalizes SettleIntentClaimBlocked so an exhausted or
+// stopped intent can also carry a machine-readable cause (turn cap, time cap,
+// loop pivots) for the planner overview and the retry queue to act on.
+func (s *ExplorationStore) SettleIntentClaimWithReason(id int64, token, state, reason string) error {
+	terminal := state == "done" || state == "blocked" || state == "exhausted" || state == "stopped"
+	res, err := s.db.Exec(`UPDATE exploration_nodes
+SET state=$1, blocked_reason=NULLIF($5,''), content_version=content_version+1, completed_at = CASE WHEN $6 THEN now() ELSE NULL END, unclaim_token=NULL
+WHERE id=$2 AND exploration_id=$3 AND kind='intent' AND state='running' AND unclaim_token=$4`, state, id, s.expID, token, reason, terminal)
+	return s.settleIntentClaimResult(id, token, res, err)
+}
+
 // SettleIntentClaimBlocked is the fenced counterpart of SetIntentBlockedReason:
 // it settles the running intent as blocked with reason under the same token
 // check as SettleIntentClaim.
 func (s *ExplorationStore) SettleIntentClaimBlocked(id int64, token, reason string) error {
-	res, err := s.db.Exec(`UPDATE exploration_nodes
-SET state='blocked', blocked_reason=NULLIF($1,''), completed_at=now(), unclaim_token=NULL
-WHERE id=$2 AND exploration_id=$3 AND kind='intent' AND state='running' AND unclaim_token=$4`, reason, id, s.expID, token)
-	return s.settleIntentClaimResult(id, token, res, err)
+	return s.SettleIntentClaimWithReason(id, token, "blocked", reason)
 }
 
 // settleIntentClaimResult turns a fenced settle that matched no row into the
