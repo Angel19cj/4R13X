@@ -504,6 +504,29 @@ ORDER BY ids.id`, companyIDs, callerTaskID)
 	return out, rows.Err()
 }
 
+// SetTaskInheritFilter sets (or clears) the selective-inheritance filter on an
+// existing task relation (plan #12). A nil filter clears it (inherit all). The
+// relation (taskID -> sourceTaskID) must already exist.
+func (d *DB) SetTaskInheritFilter(taskID, sourceTaskID int64, filter *TaskInheritFilter) error {
+	var raw any
+	if filter != nil {
+		b, err := json.Marshal(filter)
+		if err != nil {
+			return err
+		}
+		raw = string(b) // string -> JSONB is unambiguous for lib/pq ([]byte is sent as bytea)
+	}
+	res, err := d.Exec(`UPDATE task_relations SET inherit_filter=$3
+WHERE task_id=$1 AND source_task_id=$2`, taskID, sourceTaskID, raw)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("task relation %d<-%d not found", taskID, sourceTaskID)
+	}
+	return nil
+}
+
 func insertTaskRelations(tx *sql.Tx, taskID int64, sourceIDs []int64) error {
 	seen := map[int64]bool{}
 	for _, sourceID := range sourceIDs {

@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"maps"
 	"sort"
 )
@@ -11,8 +12,32 @@ import (
 // It is intentionally a read-side helper: callers keep using the receiver store
 // for every graph mutation, frontier lookup, and intent claim.
 type DirectSourceStore struct {
-	Task  TaskSource
-	Store *ExplorationStore
+	Task   TaskSource
+	Store  *ExplorationStore
+	Filter TaskInheritFilter // plan #12: which kinds this task inherits from the source
+}
+
+// TaskInheritFilter (plan #12) narrows what a task inherits from one source task.
+// The zero value inherits everything, so an absent/NULL inherit_filter — every
+// existing relation — keeps the original behavior.
+type TaskInheritFilter struct {
+	// Kinds, when non-empty, is an allowlist of node kinds to inherit from the
+	// source (e.g. ["finding"]). Empty/nil inherits all kinds.
+	Kinds []string `json:"kinds,omitempty"`
+}
+
+// Inherits reports whether a node of the given kind should be inherited under
+// this filter. An empty allowlist inherits every kind.
+func (f TaskInheritFilter) Inherits(kind string) bool {
+	if len(f.Kinds) == 0 {
+		return true
+	}
+	for _, k := range f.Kinds {
+		if k == kind {
+			return true
+		}
+	}
+	return false
 }
 
 // DirectSourceStores resolves the live, direct task relations for this
@@ -25,7 +50,7 @@ func (s *ExplorationStore) DirectSourceStores() ([]DirectSourceStore, error) {
 
 func (s *ExplorationStore) DirectSourceStoresContext(ctx context.Context) ([]DirectSourceStore, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT source.id, source.exploration_id, source.description, source.goal, source.status
+SELECT source.id, source.exploration_id, source.description, source.goal, source.status, relation.inherit_filter
 FROM tasks owner
 JOIN task_relations relation ON relation.task_id=owner.id
 JOIN tasks source ON source.id=relation.source_task_id AND source.deleted_at IS NULL
@@ -38,10 +63,17 @@ ORDER BY relation.created_at, source.id`, s.expID)
 	out := []DirectSourceStore{}
 	for rows.Next() {
 		var source TaskSource
-		if err := rows.Scan(&source.TaskID, &source.ExplorationID, &source.Description, &source.Goal, &source.Status); err != nil {
+		var filterRaw []byte
+		if err := rows.Scan(&source.TaskID, &source.ExplorationID, &source.Description, &source.Goal, &source.Status, &filterRaw); err != nil {
 			return nil, err
 		}
-		out = append(out, DirectSourceStore{Task: source, Store: s.db.Exploration(source.ExplorationID)})
+		var filter TaskInheritFilter
+		if len(filterRaw) > 0 {
+			// A malformed filter must never drop inheritance silently: on a parse
+			// error leave the zero value (inherit all).
+			_ = json.Unmarshal(filterRaw, &filter)
+		}
+		out = append(out, DirectSourceStore{Task: source, Store: s.db.Exploration(source.ExplorationID), Filter: filter})
 	}
 	return out, rows.Err()
 }
@@ -100,6 +132,9 @@ func (s *ExplorationStore) ListByKindWithSources(kind string, limit int) ([]*Nod
 		return nil, err
 	}
 	for _, source := range sources {
+		if !source.Filter.Inherits(kind) { // plan #12: selective inheritance
+			continue
+		}
 		nodes, err := source.Store.ListByKind(kind, limit)
 		if err != nil {
 			return nil, err
@@ -139,6 +174,9 @@ func (s *ExplorationStore) ListByKindPageWithSources(kind string, before int64, 
 		return nil, false, 0, err
 	}
 	for _, source := range sources {
+		if !source.Filter.Inherits(kind) { // plan #12: selective inheritance
+			continue
+		}
 		page, err := source.Store.listByKindPageFiltered(kind, before, limit, q)
 		if err != nil {
 			return nil, false, 0, err
@@ -183,6 +221,9 @@ func (s *ExplorationStore) GetNodeWithSourcesContext(ctx context.Context, id int
 			return nil, err
 		}
 		if node != nil {
+			if !source.Filter.Inherits(node.Kind) { // plan #12: selective inheritance
+				continue
+			}
 			if node.Kind == KindIntent && !inheritedIntentTerminal(node.State) {
 				continue
 			}
@@ -204,6 +245,9 @@ func (s *ExplorationStore) FindingIntentsWithSources() (map[int64]int64, error) 
 		return nil, err
 	}
 	for _, source := range sources {
+		if !source.Filter.Inherits(KindFinding) { // plan #12: selective inheritance
+			continue
+		}
 		items, err := source.Store.FindingIntentsTerminal()
 		if err != nil {
 			return nil, err

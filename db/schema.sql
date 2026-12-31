@@ -687,6 +687,8 @@ CREATE TABLE IF NOT EXISTS task_relations (
     task_id        BIGINT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
     source_task_id BIGINT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- plan #12: optional selective-inheritance filter ({"kinds":[...]}); NULL = inherit all.
+    inherit_filter JSONB,
     PRIMARY KEY (task_id, source_task_id),
     CONSTRAINT ck_task_relation_not_self CHECK (task_id <> source_task_id)
 );
