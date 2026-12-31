@@ -460,9 +460,10 @@ var builtinSkillVisibility = map[string][]string{
 	"api-recon":       {"pentest", "worker"},
 	"bbot-recon":      {"pentest", "worker"},
 	"nuclei-scan":     {"pentest", "worker"},
-	"scopesentry":     {"pentest", "worker"},
-	"android-surface": {"pentest", "worker"},
-	"android-device":  {"pentest", "worker"},
+	"scopesentry":       {"pentest", "worker"},
+	"android-surface":   {"pentest", "worker"},
+	"android-device":    {"pentest", "worker"},
+	"tech-stack-hunter": {"pentest", "worker"}, // plan #21: exact-version fingerprint → CVE leads (never report on version alone)
 	// Multi-domain exploitation (this edition)
 	"k8s-pentest":      {"pentest", "worker"},
 	"cloud-pentest":    {"pentest", "worker"},
