@@ -37,6 +37,10 @@ const (
 	RelYields      = "yields"
 	RelProves      = "proves"
 	RelCovers      = "covers" // digest --covers--> member (cold-digest-spec §1); source of truth for "which digest folds node X"
+	// RelDependsOn chains findings (plan #11): a --depends_on--> b means finding a
+	// is only reachable/exploitable because prerequisite finding b holds (an attack
+	// chain: b is a step toward a). src=dependent, dst=prerequisite.
+	RelDependsOn = "depends_on"
 )
 
 // FactSubtypeHypothesis tags kind=fact nodes that represent planner hypotheses
