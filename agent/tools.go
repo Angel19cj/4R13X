@@ -1533,6 +1533,12 @@ type intentItem struct {
 	Gains        []json.RawMessage `json:"gains"`
 	Consumes     []json.RawMessage `json:"consumes"`
 	WaitForLease bool              `json:"wait_for_lease,omitempty"`
+	// Adaptive budget (plan #4): an optional phase (recon/scan/exploit/postex/
+	// report) and/or explicit budget_turns let a direction run with a tighter
+	// per-run turn cap than the global one — recon/scan spend little, exploitation
+	// more. They only REDUCE the cap, never raise it above the intent/task budget.
+	Phase       string `json:"phase,omitempty"`
+	BudgetTurns int    `json:"budget_turns,omitempty"`
 }
 
 // addOneIntent creates one intent node, links its upstream lineage, and returns the id.
@@ -1613,6 +1619,14 @@ func (t *ToolSet) addOneIntent(it intentItem) (int64, error) {
 	if it.WaitForLease {
 		payload["wait_for_lease"] = true
 	}
+	// Adaptive budget hints (plan #4): stored on the node so the worker reduces its
+	// per-run turn cap for this direction. Only sensible positive budget_turns is kept.
+	if p := strings.ToLower(strings.TrimSpace(it.Phase)); p != "" {
+		payload["phase"] = p
+	}
+	if it.BudgetTurns > 0 {
+		payload["budget_turns"] = it.BudgetTurns
+	}
 	if capWarn != "" {
 		payload["capability_shadow_warning"] = capWarn
 	}
@@ -1656,6 +1670,8 @@ func (t *ToolSet) addIntent() actool.CoreTool {
 			"gains":          map[string]any{"type": "array", "description": "capabilities this intent aims to acquire (capability ids or {verb,object} objects)", "items": map[string]any{}},
 			"consumes":       map[string]any{"type": "array", "description": "capabilities this intent depends on (capability ids or {verb,object} objects)", "items": map[string]any{}},
 			"wait_for_lease": map[string]any{"type": "boolean", "description": "set true when queuing a mutating intent intentionally onto a host with an active mutation lease so the worker calls wait_for_lease first"},
+			"phase":          str("optional exploration phase for adaptive budgeting (recon/scan/exploit/postex/report): recon & scan get a tighter per-run turn cap than exploit; only reduces the cap, never raises it. Omit for the default budget."),
+			"budget_turns":   intp("optional explicit per-run turn cap for this direction; only reduces the global cap (never raises it). Use for a direction known to be quick (e.g. a single WAF-blocked probe) or one needing few steps."),
 		}),
 		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
 			var a struct {

@@ -565,3 +565,52 @@ func (w *Worker) turnCap(ctx context.Context) int {
 	}
 	return w.maxTurns
 }
+
+// phaseDefaultTurns maps an intent phase to a default per-run turn cap (plan #4).
+// recon/scan spend little, exploitation spends more. 0 = no phase cap (an unknown
+// or empty phase imposes nothing). Overridable via ARTEX_PHASE_TURNS_<PHASE>.
+func phaseDefaultTurns(phase string) int {
+	phase = strings.ToLower(strings.TrimSpace(phase))
+	if phase == "" {
+		return 0
+	}
+	if v := strings.TrimSpace(os.Getenv("ARTEX_PHASE_TURNS_" + strings.ToUpper(phase))); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	switch phase {
+	case "recon", "discovery":
+		return 10
+	case "enum", "enumeration", "scan":
+		return 15
+	case "exploit", "exploitation":
+		return 40
+	case "postex", "post-exploitation", "postexploit":
+		return 30
+	case "report", "reporting":
+		return 8
+	default:
+		return 0
+	}
+}
+
+// PhaseTurnCap returns the per-run turn cap for an intent given its declared
+// phase and optional explicit budget_turns, clamped so it only ever REDUCES the
+// already-budget-clamped base cap — never raises a run above the intent/task
+// budget (plan #4). An untagged intent (phase empty, budgetTurns<=0) returns base
+// unchanged, so the feature is inert until the planner/operator tags intents.
+// base<=0 means the base is unlimited, so any positive phase cap applies.
+func PhaseTurnCap(phase string, budgetTurns, base int) int {
+	cap := budgetTurns
+	if cap <= 0 {
+		cap = phaseDefaultTurns(phase)
+	}
+	if cap <= 0 {
+		return base // no adaptive cap declared → unchanged
+	}
+	if base <= 0 || cap < base {
+		return cap // reduce (base unlimited, or cap tighter than base)
+	}
+	return base // never exceed the budget-clamped base
+}

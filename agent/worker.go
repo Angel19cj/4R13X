@@ -514,6 +514,30 @@ func assembleWorkerSystem(staticPart, dynamicTail string, def DeferredInfo, spli
 	return []string{staticPart, dyn}, 1
 }
 
+// intentBudgetHints reads the optional adaptive-budget tags an intent payload
+// may carry (plan #4): a "phase" (recon/scan/exploit/postex/report) and an
+// explicit "budget_turns". Missing/invalid values return the zero value, which
+// PhaseTurnCap treats as "no adaptive cap" so an untagged intent is unchanged.
+func intentBudgetHints(intent *db.Node) (phase string, budgetTurns int) {
+	if intent == nil || len(intent.Payload) == 0 {
+		return "", 0
+	}
+	var p struct {
+		Phase       string `json:"phase"`
+		BudgetTurns int    `json:"budget_turns"`
+	}
+	_ = json.Unmarshal(intent.Payload, &p)
+	return p.Phase, p.BudgetTurns
+}
+
+// adaptiveTurnCap is turnCap further reduced by the intent's declared phase or
+// explicit budget_turns (plan #4). It can only lower the run's turn cap, never
+// raise it above the intent/task budget.
+func (w *Worker) adaptiveTurnCap(ctx context.Context, intent *db.Node) int {
+	phase, budgetTurns := intentBudgetHints(intent)
+	return PhaseTurnCap(phase, budgetTurns, w.turnCap(ctx))
+}
+
 // workerRunLimitsLine summarizes the real wall-clock, turn, and intent token
 // caps for this run so the worker can pace work and write back findings before
 // settlement. Emitted in the launch user message (never in static system[0]).
@@ -840,7 +864,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		// default (tools need no -x/-k).
 		BashEnv:    append(proxyEnvForTask(w.proxyAddr, w.proxyCACert, taskID), taskEnv(taskID)),
 		WorkingDir: runDir,
-		MaxTurns:   w.turnCap(ctx), // 0 = unlimited (configurable in agent management); clamped by the intent budget
+		MaxTurns:   w.adaptiveTurnCap(ctx, intent), // 0 = unlimited; clamped by the intent budget, then reduced by the intent's phase/budget_turns (plan #4)
 		// Wall-clock budget, judged at turn boundaries without interrupting mid-flight;
 		// 0 = unlimited. When a task-level deadline exists, clamp to min(own budget, time
 		// until the deadline) so this run naturally enters wrap-up when the task hits its
