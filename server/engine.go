@@ -1887,6 +1887,15 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 		stopReason = db.IntentStopTimeCap
 		log.Printf("[worker %s] intent %d ran out of time (exhausted), wrote back %s after settling", name, intent.ID, wrote)
 	}
+	// Plan #3/#19: tag a blocked intent with a network-aware stop reason (WAF /
+	// rate limit / auth / redirect loop) when the error reveals one, so the planner
+	// overview and the retry queue see the specific cause. LLM-quota keeps its own
+	// dedicated reason below; the turn/time caps above already carry theirs.
+	if state == "blocked" && stopReason == "" && !isTaskLLMChainExhausted(err) {
+		if nr, ok := classifyNetworkStop(err); ok {
+			stopReason = nr
+		}
+	}
 	// Plan #6 (opt-in, default off): feed the target-health gate from the terminal
 	// routing above. A productive done marks the target healthy; a transient blocked
 	// (same classifier as the retry policy) marks it failing. Control-plane outcomes
@@ -1909,18 +1918,23 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 	// cap is 0 (default) this whole block is skipped, so default behavior is
 	// unchanged. It settles the claim first (releasing the token cleanly) and then
 	// reopens the node, reusing the existing tested ReopenIntent transition.
+	//
+	// Plan #19: a network-aware reason (stopReason) carries a cooldown — a WAF or
+	// rate-limit requeue waits (ReopenIntentAfter stamps not_before) so the worker
+	// does not immediately hammer the same gate; a plain transient error still
+	// requeues at once (cooldown 0), exactly as before.
 	if state == "blocked" {
 		if max := intentRetryMax(); max > 0 {
 			cp, _ := e.retryCnt.LoadOrStore(intent.ID, new(int64))
 			attempts := int(*cp.(*int64))
-			if shouldRetryIntent(err, attempts, max) {
+			if cooldown, retriable := retryPlan(err, stopReason); retriable && attempts < max {
 				if sErr := t.Store.SettleIntentClaim(intent.ID, token, "blocked"); sErr != nil {
 					log.Printf("[worker %s] task %s intent #%d retry: settle failed: %v", name, t.ID, intent.ID, sErr)
-				} else if reopened, rErr := t.Store.ReopenIntent(intent.ID); rErr != nil {
+				} else if reopened, rErr := t.Store.ReopenIntentAfter(intent.ID, cooldown); rErr != nil {
 					log.Printf("[worker %s] task %s intent #%d retry: reopen failed: %v", name, t.ID, intent.ID, rErr)
 				} else if reopened {
 					*cp.(*int64)++
-					log.Printf("[worker %s] task %s intent #%d transient failure, requeued (retry %d/%d): %v", name, t.ID, intent.ID, attempts+1, max, err)
+					log.Printf("[worker %s] task %s intent #%d requeued (retry %d/%d, reason=%q, cooldown=%s): %v", name, t.ID, intent.ID, attempts+1, max, stopReason, cooldown, err)
 					e.touch(t.ID)
 					t.Notify()
 					return true

@@ -499,6 +499,31 @@ WHERE id=$1 AND exploration_id=$2 AND kind='intent'
 	return n > 0, nil
 }
 
+// ReopenIntentAfter reopens ONE not-successfully-finished intent (blocked/
+// exhausted/stopped) like ReopenIntent, but defers it for cooldown by stamping
+// not_before / not_before_unix into its payload — the same schedule ReadyFrontier
+// honors — so a worker re-claims it only once the cooldown has elapsed. Used by
+// the retry queue for network conditions that need to settle first (WAF, rate
+// limit). cooldown <= 0 behaves exactly like ReopenIntent (immediately ready).
+// Returns whether a row changed.
+func (s *ExplorationStore) ReopenIntentAfter(id int64, cooldown time.Duration) (bool, error) {
+	if cooldown <= 0 {
+		return s.ReopenIntent(id)
+	}
+	due := time.Now().Add(cooldown).UTC()
+	res, err := s.db.Exec(`UPDATE exploration_nodes
+SET state='open', completed_at=NULL, blocked_reason=NULL,
+    payload = jsonb_set(jsonb_set(payload, '{not_before}', to_jsonb($3::text)), '{not_before_unix}', to_jsonb($4::bigint))
+WHERE id=$1 AND exploration_id=$2 AND kind='intent'
+  AND state IN ('blocked','exhausted','stopped')`,
+		id, s.expID, due.Format(time.RFC3339Nano), due.Unix())
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
 // ReopenBlockedIntents flips EVERY 'blocked' intent in this exploration back to 'open'
 // (batch rerun after e.g. an LLM/network outage that blocked many at once). Returns the
 // number reopened. Workers resume from their transcripts; kept graph writes remain.

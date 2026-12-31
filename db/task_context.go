@@ -21,6 +21,14 @@ const (
 	IntentStopPollLoop    = "poll_loop"        // repeated identical polling with no progress
 	IntentStopSweepLoop   = "value_sweep_loop" // repeated value-sweep with no new information
 	IntentStopFailLoop    = "fail_loop"        // repeated tool failure
+
+	// Network-aware stop reasons (plan #3/#19): an infra-level cause detected from
+	// the run's error, so the planner overview and the retry queue can act on the
+	// specific condition instead of a generic "blocked".
+	IntentStopWafGate      = "waf_gate"      // blocked by a WAF / edge security filter
+	IntentStopRateLimited  = "rate_limited"  // throttled (HTTP 429 / explicit rate limit)
+	IntentStopAuthRequired = "auth_required" // the surface needs credentials/authn this run lacks
+	IntentStopMaxRedirects = "max_redirects" // stopped in a redirect loop / hit the redirect cap
 )
 
 // TaskLLMProfile is one ordered entry in a task's explicit failover chain.
