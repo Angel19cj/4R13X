@@ -98,6 +98,11 @@ func (d *DB) Assets() *AssetStore {
 // Companies returns the company store associated with this asset store.
 func (s *AssetStore) Companies() *CompanyStore { return s.company }
 
+// DB returns the underlying handle, so callers that already hold an AssetStore
+// can reach global (non-task-scoped) stores like target memory (plan #8)
+// without threading a second dependency through every construction site.
+func (s *AssetStore) DB() *DB { return s.db }
+
 // withCompanyScopeMutation serializes scope resolution and every asset write
 // that consumes its result in one transaction. Nested asset side effects reuse
 // the same transaction through the scoped store.

@@ -1839,6 +1839,85 @@ func (t *ToolSet) spawnFromTemplate() actool.CoreTool {
 		})
 }
 
+// rememberTarget (plan #8) writes a durable, cross-task fact about a host into
+// the global target-memory store, with an optional TTL. Use it for things worth
+// recalling in a later task or by a sibling worker (tech stack, WAF presence,
+// open ports, an observed rate limit) — not for one-off per-run state.
+func (t *ToolSet) rememberTarget() actool.CoreTool {
+	return writeTool("remember_target",
+		"Save a durable fact about a [host] into global target memory, shared across tasks and sibling workers (so a target is not re-probed from scratch). Use for stable facts: tech_stack, waf, open_ports, rate_limit, auth_scheme, etc. Give a short key and a JSON value. Optionally set ttl_seconds so the fact is treated as stale after that (omit/0 = never expires).",
+		obj(map[string]any{
+			"host":        str("the hostname this fact is about (e.g. app.example.com)."),
+			"key":         str("short fact key, e.g. tech_stack / waf / open_ports / rate_limit / auth_scheme."),
+			"value":       map[string]any{"description": "the fact as JSON (object, array, string, or number)."},
+			"ttl_seconds": intp("optional: seconds until the fact is treated as stale (0/omit = never expires). Use for volatile facts like an observed rate limit."),
+			"confidence":  map[string]any{"type": "number", "description": "optional 0..1 confidence (default 1.0)."},
+		}),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			if t.as == nil {
+				return actool.Errorf("target memory is not available in this context"), nil
+			}
+			var a struct {
+				Host       string          `json:"host"`
+				Key        string          `json:"key"`
+				Value      json.RawMessage `json:"value"`
+				TTLSeconds int             `json:"ttl_seconds"`
+				Confidence *float64        `json:"confidence"`
+			}
+			_ = json.Unmarshal(in, &a)
+			conf := 1.0
+			if a.Confidence != nil {
+				conf = *a.Confidence
+			}
+			var ttl time.Duration
+			if a.TTLSeconds > 0 {
+				ttl = time.Duration(a.TTLSeconds) * time.Second
+			}
+			e, err := t.as.DB().PutTargetMemory(a.Host, a.Key, a.Value, ttl, t.taskID, conf)
+			if err != nil {
+				return actool.Errorf(fmt.Sprintf("remember_target failed: %v", err)), nil
+			}
+			return jsonResult(map[string]any{"host": e.Host, "key": e.Key, "expires_at": e.ExpiresAt})
+		})
+}
+
+// recallTarget (plan #8) reads what is already known about a host from global
+// target memory before re-probing it. With a key it returns that one fact; with
+// no key it returns every live fact for the host.
+func (t *ToolSet) recallTarget() actool.CoreTool {
+	return readTool("recall_target",
+		"Read what is already known about a [host] from global target memory (facts saved by this or earlier tasks/workers), to avoid re-probing. With a key, returns that one fact; without, returns all live facts for the host. Expired (stale) facts are never returned.",
+		obj(map[string]any{
+			"host": str("the hostname to recall facts about."),
+			"key":  str("optional: a single fact key to fetch (omit to list all live facts for the host)."),
+		}),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			if t.as == nil {
+				return actool.Errorf("target memory is not available in this context"), nil
+			}
+			var a struct {
+				Host string `json:"host"`
+				Key  string `json:"key"`
+			}
+			_ = json.Unmarshal(in, &a)
+			if strings.TrimSpace(a.Key) != "" {
+				e, err := t.as.DB().LookupTargetMemory(a.Host, a.Key)
+				if err != nil {
+					return actool.Errorf(fmt.Sprintf("recall_target failed: %v", err)), nil
+				}
+				if e == nil {
+					return jsonResult(map[string]any{"host": a.Host, "key": a.Key, "found": false})
+				}
+				return jsonResult(map[string]any{"found": true, "entry": e})
+			}
+			list, err := t.as.DB().ListTargetMemory(a.Host)
+			if err != nil {
+				return actool.Errorf(fmt.Sprintf("recall_target failed: %v", err)), nil
+			}
+			return jsonResult(map[string]any{"host": a.Host, "count": len(list), "entries": list})
+		})
+}
+
 func (t *ToolSet) listGoals() actool.CoreTool {
 	return t.readExpTool("list_goals", "List task goal nodes. With no arguments, returns up to 100 goals with open goals first. For all older/open goals use state=open, page and limit; that paginated form returns goals,total,has_more,next_page.",
 		listGoalsSchema(),
@@ -3293,7 +3372,7 @@ func (t *ToolSet) PlannerTools() []actool.CoreTool {
 		t.networkAccess(), t.graphOverview(), t.leaseStatus(), t.waitForLease(), t.listFindings(), t.listFacts(), t.nodeDetail(), t.knowledgeLookup(),
 		// cold-digest §6.1: restore folded cold nodes (digest body → members → detail).
 		t.expandDigest(),
-		t.getWorkerOutput(), t.getWorkerTrace(), t.searchAllWorkerTraces(), t.listGoals(), t.upsertHypothesis(), t.recordCapability(), t.addIntent(), t.spawnFromTemplate(), t.reportPlanningWait(), t.listPlanningContinuations(), t.proveGoal(), t.goalMet(),
+		t.getWorkerOutput(), t.getWorkerTrace(), t.searchAllWorkerTraces(), t.listGoals(), t.upsertHypothesis(), t.recordCapability(), t.addIntent(), t.spawnFromTemplate(), t.recallTarget(), t.rememberTarget(), t.reportPlanningWait(), t.listPlanningContinuations(), t.proveGoal(), t.goalMet(),
 		t.killWorkTool(), t.steerWorkTool(),
 		// report_finding: if the planner itself has confirmed a finding during
 		// situational assessment, it can register it directly (same tool as the worker's).
