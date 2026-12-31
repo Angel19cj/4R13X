@@ -202,7 +202,7 @@ func hintDirective(text string) (directive, priority string) {
 // hintsLegend explains the directive/forbid/priority semantics so the planner
 // knows a tagged hint is binding, not advisory. Emitted only when a tagged hint
 // is present (plan #13).
-const hintsLegend = "A hint's directive field is binding operator guidance: directive=carry it out this round; forbid=never do this (hard constraint, overrides other intents); priority=raise this above other work; info=context only. Honor directive/forbid before pursuing your own frontier picks."
+const hintsLegend = "A hint's directive field is binding operator guidance: directive=carry it out this round; forbid=never do this (hard constraint, overrides other intents); priority=raise this above other work; info=context only; pin=a permanent decision fixed for the whole task (scope ruling, do-not-touch area, confirmed fact) — always honor it and never treat it as resolved or outdated. Honor pin/directive/forbid before pursuing your own frontier picks."
 
 // ToolSet exposes the PG-backed dual graph (asset + exploration) to an LLM agent.
 // One ToolSet is created per planner/worker run; per-run signals live here.
@@ -699,6 +699,14 @@ func (t *ToolSet) overviewTaskFields(ctx context.Context) map[string]any {
 				}
 				haveDirectiveHint = true
 			}
+		}
+		// Pinned decisions (plan #14): a fixed standing decision, surfaced as
+		// directive="pin" so the planner always honors it and never treats it as
+		// resolved. The pin flag wins over any text-derived directive.
+		if pinned, _ := p["pinned"].(bool); pinned {
+			hint["directive"] = "pin"
+			hint["pinned"] = true
+			haveDirectiveHint = true
 		}
 		hsum = append(hsum, hint)
 	}
@@ -3145,6 +3153,50 @@ func (t *ToolSet) addHint() actool.CoreTool {
 				out["errors"] = errs
 			}
 			return jsonResult(out)
+		})
+}
+
+// addOnePin writes a pinned decision as a durable hint node (plan #14). A pin is
+// an ordinary KindHint — so it is never folded by the cold-digest compactor
+// (foldableKind covers only facts/intents) and is always surfaced in the planner/
+// worker overview — but it carries pinned:true so it is rendered as a fixed,
+// standing decision the planner must always honor rather than ordinary per-round
+// guidance it may consider satisfied.
+func (t *ToolSet) addOnePin(text string) (int64, error) {
+	if strings.TrimSpace(text) == "" {
+		return 0, fmt.Errorf("text must not be empty")
+	}
+	return t.ts.AddNode(db.KindHint, map[string]any{"text": text, "pinned": true}, 0, "active", t.worker, nil)
+}
+
+// pinDecision pins a durable decision/constraint for the whole task. Unlike an
+// ordinary hint (per-round guidance the planner may treat as satisfied), a pinned
+// decision stays fixed and is re-surfaced every round — it survives context
+// compaction because hints are never compacted — so an operator decision is not
+// lost to summarization. Use it for things that must hold for the rest of the
+// engagement (scope rulings, do-not-touch areas, confirmed facts that steer work).
+func (t *ToolSet) pinDecision() actool.CoreTool {
+	return t.writeExpTool("pin_decision", "Pin a durable decision or constraint for the whole task. A pin is a fixed standing decision the planner always honors and never treats as resolved — unlike add_hint, which is per-round guidance. Pins survive context compaction. Use for scope rulings, do-not-touch areas, or confirmed facts that must steer the rest of the engagement. Returns the pin id.",
+		obj(map[string]any{
+			"text": str("the decision to pin, e.g. 'Confirmed in scope: admin.example.com. Do NOT touch the /billing flow (client ruled it out).'"),
+		}),
+		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
+			var a struct {
+				Text string `json:"text"`
+			}
+			_ = json.Unmarshal(in, &a)
+			id, err := t.addOnePin(a.Text)
+			if err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			// Wake the planner so it re-reads the overview with the new pin, like add_hint.
+			switch {
+			case t.notifyHint != nil:
+				t.notifyHint(t.worker, []string{"[pinned decision] " + strings.TrimSpace(a.Text)})
+			case t.notify != nil:
+				t.notify()
+			}
+			return actool.Text(fmt.Sprintf("decision pinned: %d", id)), nil
 		})
 }
 
